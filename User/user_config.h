@@ -87,7 +87,7 @@
 #define BUZZER_SHUTDOWN_GUARD      40u     // 关机等响完：最多 40 × 10 ms
 
 // 显示
-#define DISPLAY_BRIGHTNESS         4u      // 0 = 最亮，7 = 最暗
+#define DISPLAY_BRIGHTNESS         0u      // 0 = 8 级最亮，7 = 1 级最暗（蓝管+5/3.3 V 下取最亮）
 #define DISPLAY_REFRESH_MS         200u
 #define DISPLAY_KEEPALIVE_MS       2000u   // 定期重发使能 + 整屏重写（抗干扰自恢复）
 #define DISPLAY_MARKER_MS          1000u   // 切页/切单位先显示 C/F/EC 1 s

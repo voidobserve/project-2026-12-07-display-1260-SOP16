@@ -371,6 +371,8 @@ void app_display_task(uint8 key_events)
 #if DISPLAY_SELFTEST
 static const uint8 selftest_all_on[DISPLAY_DIGITS]  = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
 static const uint8 selftest_all_off[DISPLAY_DIGITS] = {0x00u, 0x00u, 0x00u, 0x00u};
+static const uint8 selftest_number[DISPLAY_DIGITS]  = {0x06u, 0x5Bu, 0x4Fu, 0x66u};      // "1234"
+static const uint8 selftest_temp[DISPLAY_DIGITS]    = {0x00u, 0x5Bu, 0x6Du | 0x80u, 0x4Fu}; // "25.3"
 
 /**
  * @brief  自检等待：每 10 ms 扫一次键并喂狗，长按关机时返回 0
@@ -411,6 +413,7 @@ static void selftest_pattern_round(uint8 release_mode)
         return;
     }
 
+    // 逐位
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
         segments[0] = 0u;
         segments[1] = 0u;
@@ -423,6 +426,7 @@ static void selftest_pattern_round(uint8 release_mode)
         }
     }
 
+    // 逐段
     for (index = 0u; index < 8u; index++) {
         segments[0] = (uint8)(1u << index);
         segments[1] = 0u;
@@ -432,6 +436,16 @@ static void selftest_pattern_round(uint8 release_mode)
         if (selftest_wait(400u) == 0u) {
             return;
         }
+    }
+
+    /* 数字/小数点：一眼确认位序和段码换算（应显示 1234 和 25.3） */
+    bsp_display_show(selftest_number);
+    if (selftest_wait(1200u) == 0u) {
+        return;
+    }
+    bsp_display_show(selftest_temp);
+    if (selftest_wait(1200u) == 0u) {
+        return;
     }
 
     bsp_display_show(selftest_all_off);

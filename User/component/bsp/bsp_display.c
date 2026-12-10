@@ -15,6 +15,48 @@
 #define DISPLAY_CMD_DIGIT1      0x68u
 #define DISPLAY_CMD_DIGIT_STEP  0x02u
 
+/* 标准共阴码的位定义（app 层统一用这个约定） */
+#define DISPLAY_BIT_A    0x01u
+#define DISPLAY_BIT_B    0x02u
+#define DISPLAY_BIT_C    0x04u
+#define DISPLAY_BIT_D    0x08u
+#define DISPLAY_BIT_E    0x10u
+#define DISPLAY_BIT_F    0x20u
+#define DISPLAY_BIT_G    0x40u
+#define DISPLAY_BIT_DP   0x80u
+
+/* 本板实测（自检逐段）数据位 → 段：bit0=A bit1=F bit2=B bit3=G
+ * bit4=C bit5=DP bit6=D bit7=E；与数据手册 SG1..SG7 的顺序不同 */
+#define DISPLAY_HW_A     0x01u
+#define DISPLAY_HW_F     0x02u
+#define DISPLAY_HW_B     0x04u
+#define DISPLAY_HW_G     0x08u
+#define DISPLAY_HW_C     0x10u
+#define DISPLAY_HW_DP    0x20u
+#define DISPLAY_HW_D     0x40u
+#define DISPLAY_HW_E     0x80u
+
+/**
+ * @brief  标准共阴码 → 本板 AIP650 实际位序
+ * @param  seg_code 标准码：bit0=A … bit6=G，bit7=DP
+ * @return 写进 AIP650 的字节
+ */
+static uint8 display_map_segments(uint8 seg_code)
+{
+    uint8 mapped = 0u;
+
+    if ((seg_code & DISPLAY_BIT_A) != 0u)  { mapped |= DISPLAY_HW_A; }
+    if ((seg_code & DISPLAY_BIT_F) != 0u)  { mapped |= DISPLAY_HW_F; }
+    if ((seg_code & DISPLAY_BIT_B) != 0u)  { mapped |= DISPLAY_HW_B; }
+    if ((seg_code & DISPLAY_BIT_G) != 0u)  { mapped |= DISPLAY_HW_G; }
+    if ((seg_code & DISPLAY_BIT_C) != 0u)  { mapped |= DISPLAY_HW_C; }
+    if ((seg_code & DISPLAY_BIT_DP) != 0u) { mapped |= DISPLAY_HW_DP; }
+    if ((seg_code & DISPLAY_BIT_D) != 0u)  { mapped |= DISPLAY_HW_D; }
+    if ((seg_code & DISPLAY_BIT_E) != 0u)  { mapped |= DISPLAY_HW_E; }
+
+    return mapped;
+}
+
 /**
  * @brief  位延时：约 2.5 µs 半周期（≈200 kHz，留足 AIP650 时序余量）
  * @note   用 volatile 计数，防止优化器把空循环消掉
@@ -182,7 +224,7 @@ void bsp_display_show(const uint8 *segments)
 
     command = DISPLAY_CMD_DIGIT1;
     for (digit = 0u; digit < DISPLAY_DIGITS; digit++) {
-        display_write_frame(command, segments[digit]);
+        display_write_frame(command, display_map_segments(segments[digit]));
         command = (uint8)(command + DISPLAY_CMD_DIGIT_STEP);
     }
 }
