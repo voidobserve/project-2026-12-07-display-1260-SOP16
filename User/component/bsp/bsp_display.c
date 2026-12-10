@@ -28,6 +28,48 @@ static void display_delay(void)
     }
 }
 
+#if DISPLAY_SELFTEST
+static uint8 display_ack_release = 1u;   // 1 = 第 9 拍释放 DIN（正常写法）
+static uint8 display_ack_seen;           // 1 = 读到过 ACK
+#endif
+
+/**
+ * @brief  第 9 个时钟（ACK 槽）：释放 DIN，让从机把 DAT 拉低
+ * @note   板内没有串阻，若主控推挽拉高会与从机开漏对拉；自检时可切回
+ *         "推挽拉高"的旧写法做对比
+ */
+static void display_ack_slot(void)
+{
+    uint8 release;
+
+#if DISPLAY_SELFTEST
+    release = display_ack_release;
+#else
+    release = 1u;
+#endif
+
+    if (release != 0u) {
+        P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);   // DIN 切输入（高阻）
+    }
+
+    PIN_DISPLAY_CLK = 0;
+    display_delay();
+    PIN_DISPLAY_CLK = 1;
+    display_delay();
+
+#if DISPLAY_SELFTEST
+    if ((release != 0u) && (PIN_DISPLAY_DIN == 0u)) {
+        display_ack_seen = 1u;
+    }
+#endif
+
+    PIN_DISPLAY_CLK = 0;
+    if (release != 0u) {
+        PIN_DISPLAY_DIN = 1;                        // 先把锁存器写高
+        P1_MD1 |= GPIO_P15_MODE_SEL(0x1);           // 再切回输出
+    }
+}
+
 /**
  * @brief  起始条件
  */
@@ -72,16 +114,8 @@ static void display_write_byte(uint8 value)
         value = (uint8)(value << 1);
     }
 
-    /* 第 9 个时钟（ACK 槽）：把 DIN 释放成高阻，避免与从机 ACK 对拉（板内无串阻）；
-     * 这一位 AIP650 本身忽略 */
-    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);   // DIN 切输入（高阻）
-    PIN_DISPLAY_CLK = 0;
-    display_delay();
-    PIN_DISPLAY_CLK = 1;
-    display_delay();
-    PIN_DISPLAY_CLK = 0;
-    PIN_DISPLAY_DIN = 1;                        // 先把锁存器写高
-    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);           // 再切回输出
+    /* 第 9 个时钟（ACK 槽） */
+    display_ack_slot();
 }
 
 /**
@@ -110,14 +144,15 @@ void bsp_display_set_brightness(uint8 brightness)
 }
 
 /**
- * @brief  初始化：关显示 → 清 4 位显存 → 按亮度开显示（手册要求先写 RAM 再开）
+ * @brief  初始化：先开显示 → 清 4 位显存 → 再开一次显示（确保使能生效）
+ * @note   规格书写 SYSOFF 时"不显示"，但没写是否禁止写显存；先使能再写最稳。
  */
 void bsp_display_init(void)
 {
     uint8 digit;
     uint8 command;
 
-    display_write_frame(DISPLAY_CMD_CONTROL, 0x00u);
+    bsp_display_set_brightness(DISPLAY_BRIGHTNESS);
 
     command = DISPLAY_CMD_DIGIT1;
     for (digit = 0u; digit < DISPLAY_DIGITS; digit++) {
@@ -152,3 +187,30 @@ void bsp_display_show(const uint8 *segments)
     }
 }
 
+#if DISPLAY_SELFTEST
+/**
+ * @brief  自检：设置第 9 拍的写法
+ * @param  release_mode 1=释放 DIN（正常写法），0=推挽拉高（旧写法，用于对比）
+ */
+void bsp_display_set_ack_mode(uint8 release_mode)
+{
+    display_ack_release = (release_mode != 0u) ? 1u : 0u;
+}
+
+/**
+ * @brief  自检：上一帧是否读到 AIP650 的 ACK
+ * @return 1=读到 ACK（芯片在应答），0=没有
+ */
+uint8 bsp_display_ack_ok(void)
+{
+    return display_ack_seen;
+}
+
+/**
+ * @brief  自检：清 ACK 标志
+ */
+void bsp_display_ack_clear(void)
+{
+    display_ack_seen = 0u;
+}
+#endif

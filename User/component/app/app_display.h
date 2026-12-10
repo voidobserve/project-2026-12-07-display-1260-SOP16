@@ -11,8 +11,13 @@
 #define __APP_DISPLAY_H__
 
 #include "include.h"
+#include "user_config.h"
 
 void app_display_init(void);
 void app_display_task(uint8 key_events);
+
+#if DISPLAY_SELFTEST
+void app_display_selftest(void);   // 只跑显示自检，直到长按关机才返回
+#endif
 
 #endif // __APP_DISPLAY_H__

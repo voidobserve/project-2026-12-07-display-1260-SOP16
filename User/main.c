@@ -72,10 +72,15 @@ void main(void)
 
         // 开机：上电 + 外设初始化，然后进入轮询显示
         app_power_on_enter();
+
+#if DISPLAY_SELFTEST
+        app_display_selftest();     // 自检模式：只跑显示图案，长按关机才返回
+#else
         receiver_init(&probe_receiver, RECEIVER_PORT_UART0, probe_frame);
         app_master_start();
         app_display_init();
         bsp_buzzer_chirp(1u);        // 开机短鸣一声
+#endif
 
 #if USER_DEBUG_LOG_ENABLE
         printf("\r\nmain board on, fw %d.%d\r\n",

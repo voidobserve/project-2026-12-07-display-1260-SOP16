@@ -92,6 +92,12 @@
 #define DISPLAY_KEEPALIVE_MS       2000u   // 定期重发使能 + 整屏重写（抗干扰自恢复）
 #define DISPLAY_MARKER_MS          1000u   // 切页/切单位先显示 C/F/EC 1 s
 #define DISPLAY_DELAY_LOOPS        12u     // 位延时约 2.5 µs（≈200 kHz 上限以内）
+/* 数码管自检：1 = 开机后只跑显示自检（图案 + 蜂鸣器报 ACK），0 = 正常固件。
+ * 上板排查"屏不亮"时临时改 1，烧完看蜂鸣：1 短鸣 = AIP650 有 ACK；
+ * 3 短鸣 = 没有 ACK。之后屏幕按 全亮 / 逐位 / 逐段 / 全灭 循环，
+ * 每轮切换一次"第 9 拍是否释放 DIN"两种写法，用来排除 ACK 影响。 */
+#define DISPLAY_SELFTEST           0u
+#define DISPLAY_SELFTEST_BRIGHTNESS 0u     // 自检固定 8 级最亮
 #define DISPLAY_TEMP_MIN_X10       (-700)  // 传感器温度量程 -70.0 ℃
 #define DISPLAY_TEMP_MAX_X10       1500    // 传感器温度量程 150.0 ℃
 #define DISPLAY_COND_DECIMAL_MAX_X10 9999u // < 1000.0 µS/cm 显示一位小数
