@@ -12,6 +12,7 @@
 
 /* 缓冲区由 ISR 写、主循环读；8051 单字节访问不会撕裂，先后顺序由 bsp_ring 的
  * volatile head/tail 保证，所以这里不再加 volatile（加了两边的 uint8* 接口要跟着改） */
+static uint8 uart0_bus_busy;          // 1 = Modbus 事务进行中（调试打印让路）
 static uint8 xdata uart0_rx_buffer[BSP_UART_RX_BUFFER_SIZE];
 static bsp_ring_t  uart0_rx_ring;
 
@@ -56,6 +57,7 @@ void bsp_uart0_init(void)
     UART0_CON0 = UART_STOP_BIT(0x0) | UART_RX_IRQ_EN(0x1) | UART_EN(0x1);
 
     bsp_ring_init(&uart0_rx_ring, uart0_rx_buffer, BSP_UART_RX_BUFFER_SIZE);
+    bsp_uart0_flush_rx();           // 清掉复位前残留/上电噪声
     bsp_pin_485_direction(BSP_485_DIR_RX);
 
     __EnableIRQ(UART0_IRQn);
@@ -97,23 +99,94 @@ void bsp_uart0_send(const uint8 *payload, uint8 length)
     bsp_pin_485_direction(BSP_485_DIR_RX);
 }
 
-#if USER_DEBUG_LOG_ENABLE
 /**
- * @brief  调试打印用：DE 打开→发一个字节→释放（很慢，只用于台架）
- * @param  value 要发送的字节（不切换 DE）
+ * @brief  丢弃接收缓冲里的所有字节
+ * @note   打印时 485 会把我们自己发的字节回显到 RX，打完先清掉，
+ *         免得这些字节混进探头的应答帧
  */
-void bsp_uart0_send_byte_bypass(uint8 value)
+void bsp_uart0_flush_rx(void)
 {
+    uint8 dummy;
+    uint8 guard;
+
+    for (guard = 0u; guard < BSP_UART_RX_BUFFER_SIZE; guard++) {
+        if (bsp_ring_get(&uart0_rx_ring, &dummy) == 0u) {
+            break;
+        }
+    }
+}
+
+/**
+ * @brief  标记 Modbus 事务是否在进行
+ * @param  busy 1=正在等探头应答，调试打印要让路
+ */
+void bsp_uart0_set_busy(uint8 busy)
+{
+    uart0_bus_busy = (busy != 0u) ? 1u : 0u;
+}
+
+#if USER_DEBUG_LOG_ENABLE
+static uint8 xdata uart0_log_buffer[UART_LOG_BUFFER_SIZE];
+static uint8       uart0_log_length;
+
+/**
+ * @brief  把缓冲的一整行发到 485（一次 DE 包住整行）
+ * @note   整行只占一次总线；等 Modbus 事务结束再发，避免和探头应答撞车
+ */
+static void uart0_log_flush(void)
+{
+    uint16 waited_ms;
+    uint8  index;
+
+    if (uart0_log_length == 0u) {
+        return;
+    }
+
+    // 等 Modbus 事务结束（应答会先收进缓冲，等我们打完再处理）
+    waited_ms = 0u;
+    while ((uart0_bus_busy != 0u) && (waited_ms < UART_LOG_BUSY_WAIT_MS)) {
+        SYS_WDT_FEED();
+        bsp_tick_delay_ms(5u);
+        waited_ms = (uint16)(waited_ms + 5u);
+    }
+    if (uart0_bus_busy != 0u) {
+        uart0_log_length = 0u;      // 等太久：这行丢掉，别把总线搞乱
+        return;
+    }
+
     bsp_pin_485_direction(BSP_485_DIR_TX);
     bsp_tick_delay_ms(1u);
-    while (!(UART0_STA & UART_TX_DONE(0x1))) {
-        // 等发送空闲
+    for (index = 0u; index < uart0_log_length; index++) {
+        while (!(UART0_STA & UART_TX_DONE(0x1))) {
+            // 等上一字节发完
+        }
+        UART0_DATA = uart0_log_buffer[index];
     }
-    UART0_DATA = value;
     while (!(UART0_STA & UART_TX_DONE(0x1))) {
-        // 等发送完成
+        // 等最后字节发完
     }
     bsp_tick_delay_ms(1u);
     bsp_pin_485_direction(BSP_485_DIR_RX);
+
+    uart0_log_length = 0u;
+    bsp_uart0_flush_rx();           // 清掉自己的回显
+}
+
+/**
+ * @brief  调试打印一个字节：按行缓冲，遇到 \n 整行发出去
+ * @param  value 要打印的字节（printf 的 putchar 直接调用）
+ */
+void bsp_uart0_log_byte(uint8 value)
+{
+    if (uart0_log_length >= (UART_LOG_BUFFER_SIZE - 1u)) {
+        uart0_log_flush();
+    }
+
+    uart0_log_buffer[uart0_log_length] = value;
+    uart0_log_length++;
+
+    if (value == (uint8)'\n') {
+        uart0_log_flush();
+    }
 }
 #endif

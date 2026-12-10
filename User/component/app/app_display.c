@@ -14,6 +14,10 @@
 #include "bsp/bsp_key.h"
 #include "user_config.h"
 
+#if USER_DEBUG_LOG_ENABLE
+#include <stdio.h>
+#endif
+
 #define DISPLAY_PAGE_TEMP       0u
 #define DISPLAY_PAGE_COND       1u
 #define DISPLAY_PAGE_COUNT      2u
@@ -263,6 +267,12 @@ static void display_refresh(uint8 force)
     }
 
     bsp_display_show(display_segments);
+#if USER_DEBUG_LOG_ENABLE
+    printf("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n",
+           (uint8)display_page, (uint8)display_unit_fahrenheit,
+           (unsigned)display_segments[0], (unsigned)display_segments[1],
+           (unsigned)display_segments[2], (unsigned)display_segments[3]);
+#endif
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
         display_written[index] = display_segments[index];
     }
@@ -325,12 +335,14 @@ void app_display_task(uint8 key_events)
 
     now = bsp_tick_ms();
 
+    // K1 短按，切换显示页（温度/电导率）
     if ((key_events & BSP_KEY_EVENT_POWER_SHORT) != 0u) {
         display_page = (uint8)((display_page + 1u) % DISPLAY_PAGE_COUNT);
         display_marker = 1u;
         display_marker_tick = now + DISPLAY_MARKER_MS;
     }
 
+    // K2 短按，切换温度单位（C/F）
     if ((key_events & BSP_KEY_EVENT_UNIT_SHORT) != 0u) {
         if (display_page == DISPLAY_PAGE_TEMP) {
             display_unit_fahrenheit ^= 1u;

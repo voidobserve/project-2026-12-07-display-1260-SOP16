@@ -32,7 +32,7 @@ static uint8 xdata probe_frame[RECEIVER_FRAME_MAX];
  */
 char putchar(char value)
 {
-    bsp_uart0_send_byte_bypass((uint8)value);
+    bsp_uart0_log_byte((uint8)value);
     return value;
 }
 #endif
@@ -56,13 +56,43 @@ static void system_bring_up(void)
 }
 
 /**
- * @brief  主程序
+ * @brief  开机后的一圈服务：探针轮询、电池、按键、显示、蜂鸣
  */
-void main(void)
+static void board_service_once(void)
 {
     uint8 frame_length;
     uint8 key_events;
 
+    receiver_poll(&probe_receiver);
+    if (receiver_take_frame(&probe_receiver, probe_frame, &frame_length) != 0u) {
+        app_master_handle_frame(probe_frame, frame_length);
+#if USER_DEBUG_LOG_ENABLE
+        printf("[FRM] v=%u t=%d c=%u lv=%u\r\n",
+               (uint8)app_master_is_valid(),
+               (int)app_master_temperature_x10(),
+               (unsigned)app_master_conductivity_x10(),
+               (uint8)app_master_level());
+#endif
+    }
+
+    app_master_task();
+    app_battery_task();
+
+    key_events = bsp_key_scan();
+    app_power_task(key_events);          // 长按 2 s 会在这里关机
+    if (app_power_is_on() == 0u) {
+        return;
+    }
+
+    app_display_task(key_events);
+    bsp_buzzer_task();
+}
+
+/**
+ * @brief  主程序
+ */
+void main(void)
+{
     system_bring_up();
     app_power_init();
 
@@ -74,7 +104,7 @@ void main(void)
         app_power_on_enter();
 
 #if DISPLAY_SELFTEST
-        app_display_selftest();     // 自检模式：只跑显示图案，长按关机才返回
+        app_display_selftest();      // 自检模式：只跑显示图案，长按关机才返回
 #else
         receiver_init(&probe_receiver, RECEIVER_PORT_UART0, probe_frame);
         app_master_start();
@@ -89,30 +119,13 @@ void main(void)
 #endif
 
 #if USER_DEBUG_LOG_ENABLE
-        printf("\r\nmain board on, fw %d.%d\r\n",
+        printf("\r\n[BOOT] disp fw %d.%d\r\n",
                (int)FIRMWARE_VERSION_MAJOR, (int)FIRMWARE_VERSION_MINOR);
 #endif
 
         while (app_power_is_on() != 0u) {
             SYS_WDT_FEED();
-
-            receiver_poll(&probe_receiver);
-            if (receiver_take_frame(&probe_receiver, probe_frame,
-                                    &frame_length) != 0u) {
-                app_master_handle_frame(probe_frame, frame_length);
-            }
-
-            app_master_task();
-            app_battery_task();
-
-            key_events = bsp_key_scan();
-            app_power_task(key_events);      // 长按 2 s 会在这里关机
-            if (app_power_is_on() == 0u) {
-                break;
-            }
-
-            app_display_task(key_events);
-            bsp_buzzer_task();
+            board_service_once();
         }
 
         // 关机后回到 off_loop：等松手 -> 进 SLEEP

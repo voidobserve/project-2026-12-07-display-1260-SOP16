@@ -14,9 +14,11 @@
 void  bsp_uart0_init(void);
 uint8 bsp_uart0_get_byte(uint8 *value);
 void  bsp_uart0_send(const uint8 *payload, uint8 length);
+void  bsp_uart0_flush_rx(void);        // 丢弃接收缓冲里的字节（清自收/噪声）
+void  bsp_uart0_set_busy(uint8 busy);  // 1=Modbus 事务进行中，调试打印要让路
 
 #if USER_DEBUG_LOG_ENABLE
-void  bsp_uart0_send_byte_bypass(uint8 value);
+void  bsp_uart0_log_byte(uint8 value);   // printf 重定向用：按行缓冲，\n 时整行发到 485
 #endif
 
 #endif // __BSP_UART0_H__

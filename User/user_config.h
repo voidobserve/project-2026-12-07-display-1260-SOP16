@@ -16,6 +16,8 @@
 // 串口
 #define UART_BAUD_RATE             9600u
 #define BSP_UART_RX_BUFFER_SIZE    64u     // 必须是 2 的幂
+#define UART_LOG_BUFFER_SIZE       80u     // 调试打印按行缓冲，遇到 \n 整行发（只调试版用）
+#define UART_LOG_BUSY_WAIT_MS      500u    // 等 Modbus 事务结束再打印，最多等这么久
 
 // 探头（Modbus 从站）
 #define PROBE_MODBUS_ADDR          0x02u
