@@ -13,8 +13,8 @@
 #include "include.h"
 
 void  bsp_buzzer_init(void);
-void  bsp_buzzer_chirp(uint8 count);   /* 响 count 声，非阻塞 */
+void  bsp_buzzer_chirp(uint8 count);   // 响 count 声，非阻塞
 void  bsp_buzzer_task(void);
-uint8 bsp_buzzer_busy(void);           /* 1 = 还在响/还没响完 */
+uint8 bsp_buzzer_busy(void);           // 1 = 还在响/还没响完
 
-#endif /* __BSP_BUZZER_H__ */
+#endif // __BSP_BUZZER_H__

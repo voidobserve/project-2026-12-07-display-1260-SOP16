@@ -41,12 +41,12 @@ void bsp_uart0_init(void)
 
     divider = (uint16)((SYSCLK - UART_BAUD_RATE) / UART_BAUD_RATE);
 
-    /* P12：输出 + 复用为 UART0_TX（接 SP3485 DI） */
+    // P12：输出 + 复用为 UART0_TX（接 SP3485 DI）
     P1_MD0 &= (uint8)~GPIO_P12_MODE_SEL(0x3);
     P1_MD0 |= GPIO_P12_MODE_SEL(0x1);
     FOUT_S12 = GPIO_FOUT_UART0_TX;
 
-    /* P13：输入 + 复用为 UART0_RX（接 SP3485 RO） */
+    // P13：输入 + 复用为 UART0_RX（接 SP3485 RO）
     P1_MD0 &= (uint8)~GPIO_P13_MODE_SEL(0x3);
     P1_MD0 |= GPIO_P13_MODE_SEL(0x0);
     FIN_S7 = GPIO_FIN_SEL_P13;
@@ -81,13 +81,13 @@ void bsp_uart0_send(const uint8 *payload, uint8 length)
 
     for (index = 0u; index < length; index++) {
         while (!(UART0_STA & UART_TX_DONE(0x1))) {
-            /* 等上一字节发完 */
+            // 等上一字节发完
         }
         UART0_DATA = payload[index];
     }
 
     while (!(UART0_STA & UART_TX_DONE(0x1))) {
-        /* 等最后字节发完 */
+        // 等最后字节发完
     }
     bsp_tick_delay_ms(1u);
     bsp_pin_485_direction(BSP_485_DIR_RX);
@@ -102,11 +102,11 @@ void bsp_uart0_send_byte_bypass(uint8 value)
     bsp_pin_485_direction(BSP_485_DIR_TX);
     bsp_tick_delay_ms(1u);
     while (!(UART0_STA & UART_TX_DONE(0x1))) {
-        /* 等发送空闲 */
+        // 等发送空闲
     }
     UART0_DATA = value;
     while (!(UART0_STA & UART_TX_DONE(0x1))) {
-        /* 等发送完成 */
+        // 等发送完成
     }
     bsp_tick_delay_ms(1u);
     bsp_pin_485_direction(BSP_485_DIR_RX);

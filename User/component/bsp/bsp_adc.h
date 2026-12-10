@@ -13,4 +13,4 @@
 void   bsp_adc_init(void);
 uint16 bsp_adc_read_raw(void);
 
-#endif /* __BSP_ADC_H__ */
+#endif // __BSP_ADC_H__

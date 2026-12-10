@@ -21,11 +21,11 @@
 #define DISPLAY_CODE_MINUS      0x40u
 #define DISPLAY_CODE_DP         0x80u
 
-/* 字母的 7 段近似码 */
-#define DISPLAY_CHAR_C          0x39u   /* A,D,E,F       */
-#define DISPLAY_CHAR_E          0x79u   /* A,D,E,F,G     */
-#define DISPLAY_CHAR_F          0x71u   /* A,E,F,G       */
-#define DISPLAY_CHAR_N          0x54u   /* C,E,G（小写 n，行业通用写法） */
+// 字母的 7 段近似码
+#define DISPLAY_CHAR_C          0x39u   // A,D,E,F
+#define DISPLAY_CHAR_E          0x79u   // A,D,E,F,G
+#define DISPLAY_CHAR_F          0x71u   // A,E,F,G
+#define DISPLAY_CHAR_N          0x54u   // C,E,G（小写 n，行业通用写法）
 
 static const uint8 code display_font_digits[10] = {
     0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u,
@@ -36,7 +36,7 @@ static uint8  display_segments[DISPLAY_DIGITS];
 static uint8  display_written[DISPLAY_DIGITS];
 static uint8  display_page;
 static uint8  display_unit_fahrenheit;
-static uint8  display_marker;        /* 1 = 正在显示 C/F/EC 标识 */
+static uint8  display_marker;        // 1 = 正在显示 C/F/EC 标识
 static uint32 display_marker_tick;
 static uint32 display_last_refresh;
 static uint32 display_last_keepalive;
@@ -217,7 +217,7 @@ static void display_compose_current(void)
     }
 
     if (app_master_is_offline() != 0u) {
-        /* 通讯断开：显示 nC */
+        // 通讯断开：显示 nC
         display_segments[DISPLAY_DIGITS - 2u] = DISPLAY_CHAR_N;
         display_segments[DISPLAY_DIGITS - 1u] = DISPLAY_CHAR_C;
         return;
@@ -302,7 +302,7 @@ void app_display_init(void)
 
     display_fill_blank();
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
-        display_written[index] = 0xFFu;   /* 强制首帧写入 */
+        display_written[index] = 0xFFu;   // 强制首帧写入
     }
 
     display_compose_current();
@@ -335,7 +335,7 @@ void app_display_task(uint8 key_events)
 
 #if BUZZER_TEST_ON_KEY
     if ((key_events & (BSP_KEY_EVENT_POWER_SHORT | BSP_KEY_EVENT_UNIT_SHORT)) != 0u) {
-        bsp_buzzer_chirp(BUZZER_CHIRP_COUNT);   /* 台架测试：短按就响 */
+        bsp_buzzer_chirp(BUZZER_CHIRP_COUNT);   // 台架测试：短按就响
     }
 #endif
 

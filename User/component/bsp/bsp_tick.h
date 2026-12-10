@@ -11,11 +11,11 @@
 
 #include "include.h"
 
-/* 周期值 = 系统时钟 / 分频 / 1000 - 1 = 48000000/128/1000-1 = 374 */
+// 周期值 = 系统时钟 / 分频 / 1000 - 1 = 48000000/128/1000-1 = 374
 #define BSP_TICK_1MS_PERIOD     ((SYSCLK / 128u / 1000u) - 1u)
 
 void   bsp_tick_init(void);
 void   bsp_tick_delay_ms(uint16 delay_ms);
 uint32 bsp_tick_ms(void);
 
-#endif /* __BSP_TICK_H__ */
+#endif // __BSP_TICK_H__

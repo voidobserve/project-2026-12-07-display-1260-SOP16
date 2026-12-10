@@ -40,10 +40,10 @@ void receiver_poll(receiver_t *rx)
     uint16 crc_received;
 
     if (rx->frame_ready != 0u) {
-        return;             /* 上一帧还没被取走 */
+        return;             // 上一帧还没被取走
     }
 
-    for (;;) {
+    while (1) {
         has_byte = bsp_uart0_get_byte(&received_byte);
         if (has_byte == 0u) {
             break;
@@ -64,10 +64,10 @@ void receiver_poll(receiver_t *rx)
         return;
     }
     if ((bsp_tick_ms() - rx->last_byte_tick) < FRAME_IDLE_MS) {
-        return;             /* 帧还没结束 */
+        return;             // 帧还没结束
     }
 
-    /* 一帧结束：长度 + CRC 校验（CRC 低字节在前） */
+    // 一帧结束：长度 + CRC 校验（CRC 低字节在前）
     if (rx->length >= RECEIVER_FRAME_MIN) {
         crc_calculated = crc16_modbus(rx->buffer, (uint8)(rx->length - 2u));
         crc_received = (uint16)rx->buffer[rx->length - 2u];
@@ -78,7 +78,7 @@ void receiver_poll(receiver_t *rx)
         }
     }
 
-    rx->length = 0u;        /* 坏帧丢弃 */
+    rx->length = 0u;        // 坏帧丢弃
 }
 
 /**

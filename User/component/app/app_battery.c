@@ -10,7 +10,7 @@
 #include "user_config.h"
 
 static uint8  battery_enabled;
-static uint8  battery_ready;      /* 已完成首次 8 次平均 */
+static uint8  battery_ready;      // 已完成首次 8 次平均
 static uint8  battery_low;
 static uint16 battery_mv_value;
 static uint32 battery_next_tick;
@@ -91,7 +91,7 @@ void app_battery_task(void)
     battery_next_tick = now + BATTERY_SAMPLE_MS;
 
     if (battery_ready == 0u) {
-        /* 首次：连续采 8 次求平均 */
+        // 首次：连续采 8 次求平均
         sum = 0u;
         for (index = 0u; index < (uint8)(1u << BATTERY_FILTER_SHIFT); index++) {
             sum += (uint32)battery_adc_to_mv(bsp_adc_read_raw());
@@ -99,7 +99,7 @@ void app_battery_task(void)
         battery_mv_value = (uint16)(sum >> BATTERY_FILTER_SHIFT);
         battery_ready = 1u;
     } else {
-        /* 之后：一阶滤波（新值占 1/8） */
+        // 之后：一阶滤波（新值占 1/8）
         uint16 sample_mv;
 
         sample_mv = battery_adc_to_mv(bsp_adc_read_raw());

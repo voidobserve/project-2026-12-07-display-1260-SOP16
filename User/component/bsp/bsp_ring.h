@@ -12,11 +12,11 @@
 #include "include.h"
 
 typedef struct {
-    uint8 *buffer;             /* 缓冲首地址（由调用者提供） */
-    uint8  size_mask;          /* 容量 - 1 */
-    volatile uint8 head;       /* 生产者写（中断） */
-    volatile uint8 tail;       /* 消费者写（主循环） */
-    volatile uint8 overflow;   /* 满时丢字节计数（调试用） */
+    uint8 *buffer;             // 缓冲首地址（由调用者提供）
+    uint8  size_mask;          // 容量 - 1
+    volatile uint8 head;       // 生产者写（中断）
+    volatile uint8 tail;       // 消费者写（主循环）
+    volatile uint8 overflow;   // 满时丢字节计数（调试用）
 } bsp_ring_t;
 
 void  bsp_ring_init(bsp_ring_t *ring, uint8 *buffer, uint8 size);
@@ -39,4 +39,4 @@ uint8 bsp_ring_get(bsp_ring_t *ring, uint8 *value);
         }                                                                   \
     } while (0)
 
-#endif /* __BSP_RING_H__ */
+#endif // __BSP_RING_H__

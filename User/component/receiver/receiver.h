@@ -14,7 +14,7 @@
 #define RECEIVER_PORT_UART0    0u
 
 typedef struct {
-    uint8  *buffer;          /* 由调用者静态分配，>= RECEIVER_FRAME_MAX */
+    uint8  *buffer;          // 由调用者静态分配，>= RECEIVER_FRAME_MAX
     uint8   length;
     uint32  last_byte_tick;
     uint8   port;
@@ -26,4 +26,4 @@ void  receiver_init(receiver_t *rx, uint8 port, uint8 *buffer);
 void  receiver_poll(receiver_t *rx);
 uint8 receiver_take_frame(receiver_t *rx, uint8 *frame, uint8 *length);
 
-#endif /* __RECEIVER_H__ */
+#endif // __RECEIVER_H__

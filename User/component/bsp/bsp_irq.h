@@ -14,4 +14,4 @@
 void  sys_irq_enter_critical(void);
 void  sys_irq_exit_critical(void);
 
-#endif /* __BSP_IRQ_H__ */
+#endif // __BSP_IRQ_H__

@@ -13,7 +13,7 @@
  */
 void bsp_pin_init(void)
 {
-    /* 先把锁存器写成安全电平，再切输出，避免复位/切换瞬间的毛刺 */
+    // 先把锁存器写成安全电平，再切输出，避免复位/切换瞬间的毛刺
     PIN_POWER_EN = BSP_POWER_OFF;
     P0_MD0 &= (uint8)~GPIO_P03_MODE_SEL(0x3);
     P0_MD0 |= GPIO_P03_MODE_SEL(0x1);
@@ -22,7 +22,7 @@ void bsp_pin_init(void)
     P1_MD0 &= (uint8)~GPIO_P11_MODE_SEL(0x3);
     P1_MD0 |= GPIO_P11_MODE_SEL(0x1);
 
-    /* 按键：输入 + 内部上拉（按下为低） */
+    // 按键：输入 + 内部上拉（按下为低）
     P0_MD0 &= (uint8)~GPIO_P02_MODE_SEL(0x3);
     P0_MD0 |= GPIO_P02_MODE_SEL(0x0);
     P0_PU  |= GPIO_P02_PULL_UP(0x1);
@@ -31,7 +31,7 @@ void bsp_pin_init(void)
     P3_MD0 |= GPIO_P30_MODE_SEL(0x0);
     P3_PU  |= GPIO_P30_PULL_UP(0x1);
 
-    /* LED：先写灭，再切输出（高=亮） */
+    // LED：先写灭，再切输出（高=亮）
     PIN_LED_GREEN = BSP_LED_OFF;
     P2_MD0 &= (uint8)~GPIO_P27_MODE_SEL(0x3);
     P2_MD0 |= GPIO_P27_MODE_SEL(0x1);
@@ -47,7 +47,7 @@ void bsp_pin_init(void)
                        GPIO_P15_MODE_SEL(0x3) |
                        GPIO_P16_MODE_SEL(0x3));
 
-    /* 清掉睡眠唤醒通道映射（睡眠时由 bsp_sleep 重新配置） */
+    // 清掉睡眠唤醒通道映射（睡眠时由 bsp_sleep 重新配置）
     FIN_S10 = 0x0;
 }
 
@@ -56,7 +56,7 @@ void bsp_pin_init(void)
  */
 void bsp_pin_output_enable(void)
 {
-    /* 空闲电平先写锁存器，再切输出 */
+    // 空闲电平先写锁存器，再切输出
     PIN_DISPLAY_DIN = 1;
     PIN_DISPLAY_CLK = 1;
     PIN_BUZZER = BSP_BUZZER_OFF_LEVEL;

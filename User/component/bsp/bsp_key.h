@@ -12,16 +12,16 @@
 
 #include "include.h"
 
-/* bsp_key_scan() 返回的事件位 */
+// bsp_key_scan() 返回的事件位
 #define BSP_KEY_EVENT_NONE         0x00u
-#define BSP_KEY_EVENT_POWER_SHORT  0x01u   /* K1 短按：切显示内容 */
-#define BSP_KEY_EVENT_POWER_LONG   0x02u   /* K1 长按 2 s：开机/关机 */
-#define BSP_KEY_EVENT_UNIT_SHORT   0x04u   /* K2 短按：切单位 */
+#define BSP_KEY_EVENT_POWER_SHORT  0x01u   // K1 短按：切显示内容
+#define BSP_KEY_EVENT_POWER_LONG   0x02u   // K1 长按 2 s：开机/关机
+#define BSP_KEY_EVENT_UNIT_SHORT   0x04u   // K2 短按：切单位
 
 void  bsp_key_init(void);
-void  bsp_key_tick_1ms(void);       /* 由 TMR0 1 ms 中断调用 */
-uint8 bsp_key_scan(void);           /* 主循环调用，返回事件位 */
-void  bsp_key_arm(uint8 armed);     /* 0 = 先等松手才认键（上电时键按着） */
-uint8 bsp_key_raw_pressed(void);    /* 1 = 当前有键按下（原始电平） */
+void  bsp_key_tick_1ms(void);       // 由 TMR0 1 ms 中断调用
+uint8 bsp_key_scan(void);           // 主循环调用，返回事件位
+void  bsp_key_arm(uint8 armed);     // 0 = 先等松手才认键（上电时键按着）
+uint8 bsp_key_raw_pressed(void);    // 1 = 当前有键按下（原始电平）
 
-#endif /* __BSP_KEY_H__ */
+#endif // __BSP_KEY_H__

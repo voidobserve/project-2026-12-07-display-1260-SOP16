@@ -42,7 +42,7 @@ char putchar(char value)
  */
 static void system_bring_up(void)
 {
-    bsp_pin_init();          /* 第一步：P03=0、485 默认收 */
+    bsp_pin_init();          // 第一步：P03=0、485 默认收
     system_init();
     bsp_tick_init();
     bsp_key_init();
@@ -66,16 +66,16 @@ void main(void)
     system_bring_up();
     app_power_init();
 
-    for (;;) {
-        /* 关机态：阻塞在低功耗/等长按，长按 2 s 后返回 */
+    while (1) {
+        // 关机态：阻塞在低功耗/等长按，长按 2 s 后返回
         app_power_off_loop();
 
-        /* 开机：上电 + 外设初始化，然后进入轮询显示 */
+        // 开机：上电 + 外设初始化，然后进入轮询显示
         app_power_on_enter();
         receiver_init(&probe_receiver, RECEIVER_PORT_UART0, probe_frame);
         app_master_start();
         app_display_init();
-        bsp_buzzer_chirp(1u);        /* 开机短鸣一声 */
+        bsp_buzzer_chirp(1u);        // 开机短鸣一声
 
 #if USER_DEBUG_LOG_ENABLE
         printf("\r\nmain board on, fw %d.%d\r\n",
@@ -95,7 +95,7 @@ void main(void)
             app_battery_task();
 
             key_events = bsp_key_scan();
-            app_power_task(key_events);      /* 长按 2 s 会在这里关机 */
+            app_power_task(key_events);      // 长按 2 s 会在这里关机
             if (app_power_is_on() == 0u) {
                 break;
             }
@@ -104,6 +104,6 @@ void main(void)
             bsp_buzzer_task();
         }
 
-        /* 关机后回到 off_loop：等松手 -> 进 SLEEP */
+        // 关机后回到 off_loop：等松手 -> 进 SLEEP
     }
 }

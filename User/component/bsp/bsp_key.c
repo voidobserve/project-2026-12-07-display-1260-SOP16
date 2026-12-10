@@ -12,63 +12,63 @@
 #include "bsp_tick.h"
 #include "user_config.h"
 
-/* 驱动内部事件（与通用按键驱动一致） */
+// 驱动内部事件（与通用按键驱动一致）
 #define KEY_EVENT_NONE      0u
 #define KEY_EVENT_CLICK     1u
 #define KEY_EVENT_LONG      2u
 #define KEY_EVENT_HOLD      3u
 #define KEY_EVENT_UP        4u
 
-/* 单次扫描的结果 */
+// 单次扫描的结果
 #define KEY_SCAN_END        0u
 #define KEY_SCAN_NOTIFY     1u
 
 typedef struct {
-    const uint8  scan_times;        /* 扫描周期，单位 ms */
-    volatile uint8 cur_scan_times;  /* 1 ms 中断累加，扫描时清零 */
-    volatile uint8 last_key;        /* 上一次稳定键值 */
+    const uint8  scan_times;        // 扫描周期，单位 ms
+    volatile uint8 cur_scan_times;  // 1 ms 中断累加，扫描时清零
+    volatile uint8 last_key;        // 上一次稳定键值
 
-    volatile uint8 filter_value;    /* 消抖：最近一次采样值 */
-    volatile uint8 filter_cnt;      /* 消抖：连续一致次数 */
-    const uint8  filter_time;       /* 连续一致多少次算稳定 */
+    volatile uint8 filter_value;    // 消抖：最近一次采样值
+    volatile uint8 filter_cnt;      // 消抖：连续一致次数
+    const uint8  filter_time;       // 连续一致多少次算稳定
 
-    const uint8  long_time;         /* 长按判定（扫描次数） */
-    const uint8  hold_time;         /* HOLD 判定（扫描次数，本工程不用） */
-    volatile uint8 press_cnt;       /* 按下以来过了多少次扫描 */
+    const uint8  long_time;         // 长按判定（扫描次数）
+    const uint8  hold_time;         // HOLD 判定（扫描次数，本工程不用）
+    volatile uint8 press_cnt;       // 按下以来过了多少次扫描
 
-    volatile uint8 click_cnt;       /* 连击计数（本工程只出单击） */
-    volatile uint8 click_delay_cnt; /* 松手后等连击的延时计数 */
-    const uint8  click_delay_time;  /* 松手后等几下再报单击 */
-    volatile uint8 notify_value;    /* 延时待发键值 */
+    volatile uint8 click_cnt;       // 连击计数（本工程只出单击）
+    volatile uint8 click_delay_cnt; // 松手后等连击的延时计数
+    const uint8  click_delay_time;  // 松手后等几下再报单击
+    volatile uint8 notify_value;    // 延时待发键值
 
-    uint8 (*get_value)(void);       /* 读当前键值 */
+    uint8 (*get_value)(void);       // 读当前键值
 
-    volatile uint8 latest_key_val;  /* 最近一次事件里的键值 */
-    volatile uint8 latest_key_event;/* 最近一次事件 */
+    volatile uint8 latest_key_val;  // 最近一次事件里的键值
+    volatile uint8 latest_key_event;// 最近一次事件
 } key_driver_para_t;
 
 static uint8 key_read_value(void);
 
 static volatile key_driver_para_t key_para = {
-    KEY_SCAN_PERIOD_MS,       /* scan_times */
-    0u,                       /* cur_scan_times */
-    KEY_VALUE_NONE,           /* last_key */
-    KEY_VALUE_NONE,           /* filter_value */
-    0u,                       /* filter_cnt */
-    KEY_DEBOUNCE_TIMES,       /* filter_time */
-    KEY_LONG_COUNT,           /* long_time */
-    KEY_HOLD_COUNT,           /* hold_time */
-    0u,                       /* press_cnt */
-    0u,                       /* click_cnt */
-    0u,                       /* click_delay_cnt */
-    KEY_CLICK_DELAY_TIMES,    /* click_delay_time */
-    KEY_VALUE_NONE,           /* notify_value */
-    key_read_value,           /* get_value */
-    0u,                       /* latest_key_val */
-    KEY_EVENT_NONE            /* latest_key_event */
+    KEY_SCAN_PERIOD_MS,       // scan_times
+    0u,                       // cur_scan_times
+    KEY_VALUE_NONE,           // last_key
+    KEY_VALUE_NONE,           // filter_value
+    0u,                       // filter_cnt
+    KEY_DEBOUNCE_TIMES,       // filter_time
+    KEY_LONG_COUNT,           // long_time
+    KEY_HOLD_COUNT,           // hold_time
+    0u,                       // press_cnt
+    0u,                       // click_cnt
+    0u,                       // click_delay_cnt
+    KEY_CLICK_DELAY_TIMES,    // click_delay_time
+    KEY_VALUE_NONE,           // notify_value
+    key_read_value,           // get_value
+    0u,                       // latest_key_val
+    KEY_EVENT_NONE            // latest_key_event
 };
 
-static uint8 key_armed;       /* 0 = 先等松手才认键 */
+static uint8 key_armed;       // 0 = 先等松手才认键
 
 /**
  * @brief  读当前按键值（K1 优先）
@@ -133,7 +133,7 @@ static void key_notify(uint8 key_value, uint8 key_event)
 static uint8 key_level_change(uint8 cur_key, uint8 *key_value, uint8 *key_event)
 {
     if (cur_key == KEY_VALUE_NONE) {
-        /* 松开：长按/ HOLD 之后松开报 UP；否则开始等连击 */
+        // 松开：长按/ HOLD 之后松开报 UP；否则开始等连击
         if (key_para.press_cnt >= key_para.long_time) {
             *key_value = key_para.last_key;
             *key_event = KEY_EVENT_UP;
@@ -143,7 +143,7 @@ static uint8 key_level_change(uint8 cur_key, uint8 *key_value, uint8 *key_event)
         return KEY_SCAN_END;
     }
 
-    /* 新按下：重新计时；同一键连击则累加次数 */
+    // 新按下：重新计时；同一键连击则累加次数
     key_para.press_cnt = 1u;
     if (cur_key != key_para.notify_value) {
         key_para.click_cnt = 1u;
@@ -280,7 +280,7 @@ uint8 bsp_key_scan(void)
     uint8 key_event;
 
     if ((key_armed == 0u) && (bsp_key_raw_pressed() == 0u)) {
-        key_armed = 1u;   /* 上电时键按着、但已松开：立即恢复认键 */
+        key_armed = 1u;   // 上电时键按着、但已松开：立即恢复认键
     }
 
     key_driver_scan();
@@ -294,7 +294,7 @@ uint8 bsp_key_scan(void)
     key_para.latest_key_event = KEY_EVENT_NONE;
 
     if (key_armed == 0u) {
-        /* 上电时键按着：等到松手（UP/CLICK）才认键 */
+        // 上电时键按着：等到松手（UP/CLICK）才认键
         if ((key_event == KEY_EVENT_UP) || (key_event == KEY_EVENT_CLICK)) {
             key_armed = 1u;
         }
@@ -313,7 +313,7 @@ uint8 bsp_key_scan(void)
             events = BSP_KEY_EVENT_POWER_LONG;
         }
     } else {
-        /* HOLD / UP 本工程不用 */
+        // HOLD / UP 本工程不用
     }
     return events;
 }

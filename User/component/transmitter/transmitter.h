@@ -10,9 +10,9 @@
 
 #include "include.h"
 
-/* 0x03 读保持寄存器 */
+// 0x03 读保持寄存器
 uint8 transmitter_request_read(uint8 slave, uint16 start_address,
                                uint8 register_count);
 
-#endif /* __TRANSMITTER_H__ */
+#endif // __TRANSMITTER_H__
 

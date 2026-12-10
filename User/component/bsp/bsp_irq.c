@@ -8,9 +8,9 @@
 
 #include "bsp_irq.h"
 
-/* 嵌套层数：0 = 不在临界区 */
+// 嵌套层数：0 = 不在临界区
 static uint8 irq_critical_nesting_count;
-/* 最外层进入前的 EA 状态，用于退出时恢复（避免把本来就关着的中断打开） */
+// 最外层进入前的 EA 状态，用于退出时恢复（避免把本来就关着的中断打开）
 static uint8 irq_critical_previous_enable;
 
 /**

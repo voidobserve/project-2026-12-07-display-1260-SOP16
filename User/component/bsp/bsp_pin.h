@@ -19,7 +19,7 @@
 
 #include "include.h"
 
-/* 引脚号（只在这里写死） */
+// 引脚号（只在这里写死）
 #define PIN_485_TX          P12
 #define PIN_485_RX          P13
 #define PIN_485_DIR         P11
@@ -33,22 +33,22 @@
 #define PIN_DISPLAY_DIN     P15
 #define PIN_DISPLAY_CLK     P14
 
-/* 有效电平 */
+// 有效电平
 #define BSP_485_DIR_RX      0u
 #define BSP_485_DIR_TX      1u
 #define BSP_LED_ON          1u
 #define BSP_LED_OFF         0u
 #define BSP_POWER_ON        1u
 #define BSP_POWER_OFF       0u
-#define BSP_BUZZER_ON_LEVEL     0u      /* 有源蜂鸣器：低电平响 */
+#define BSP_BUZZER_ON_LEVEL     0u      // 有源蜂鸣器：低电平响
 #define BSP_BUZZER_OFF_LEVEL    1u
 
-/* 指示灯编号 */
+// 指示灯编号
 #define BSP_LED_GREEN       1u
 #define BSP_LED_RED         2u
 
 void  bsp_pin_init(void);
-void  bsp_pin_output_enable(void);   /* 开机 P03 上电后再把 AIP650/蜂鸣器脚切成输出 */
+void  bsp_pin_output_enable(void);   // 开机 P03 上电后再把 AIP650/蜂鸣器脚切成输出
 void  bsp_pin_485_direction(uint8 direction);
 void  bsp_pin_power_enable(uint8 enable);
 void  bsp_pin_led_set(uint8 led_index, uint8 on);
@@ -56,4 +56,4 @@ void  bsp_pin_buzzer_set(uint8 on);
 uint8 bsp_pin_key_power_raw(void);
 uint8 bsp_pin_key_unit_raw(void);
 
-#endif /* __BSP_PIN_H__ */
+#endif // __BSP_PIN_H__

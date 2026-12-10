@@ -51,7 +51,7 @@ static void power_wake_restore(void)
     bsp_pin_init();
     bsp_tick_init();
     bsp_key_init();
-    bsp_key_arm(1u);       /* 唤醒时的按下就是要认的 */
+    bsp_key_arm(1u);       // 唤醒时的按下就是要认的
     bsp_buzzer_init();
     IE_EA = 1;
 }
@@ -72,7 +72,7 @@ static uint8 power_wait_long_press(void)
     released = 0u;
     released_tick = start;
 
-    for (;;) {
+    while (1) {
         uint32 now;
 
         SYS_WDT_FEED();
@@ -92,7 +92,7 @@ static uint8 power_wait_long_press(void)
         }
 
         if ((uint32)(now - start) >= KEY_WAKE_TIMEOUT_MS) {
-            return 0u;      /* 兜底：驱动异常时不至于一直醒着 */
+            return 0u;      // 兜底：驱动异常时不至于一直醒着
         }
     }
 }
@@ -120,7 +120,7 @@ static void power_shutdown(void)
     bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_OFF);
     bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
     bsp_pin_power_enable(BSP_POWER_OFF);
-    bsp_pin_init();          /* AIP650/蜂鸣器脚回高阻，避免给断电的 AIP650 反灌 */
+    bsp_pin_init();          // AIP650/蜂鸣器脚回高阻，避免给断电的 AIP650 反灌
     power_state = POWER_STATE_OFF;
 }
 
@@ -135,7 +135,7 @@ void app_power_init(void)
     bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
 
     if (bsp_key_raw_pressed() != 0u) {
-        bsp_key_arm(0u);   /* 上电时键按着：先松手才认键 */
+        bsp_key_arm(0u);   // 上电时键按着：先松手才认键
     }
 }
 
@@ -155,9 +155,9 @@ void app_power_on_enter(void)
     power_state = POWER_STATE_ON;
 
     bsp_pin_power_enable(BSP_POWER_ON);
-    bsp_tick_delay_ms(POWER_ON_SETTLE_MS);   /* 等 AIP650/485 上电稳定 */
+    bsp_tick_delay_ms(POWER_ON_SETTLE_MS);   // 等 AIP650/485 上电稳定
 
-    bsp_pin_output_enable();                 /* 上电后才把显示/蜂鸣器脚切成输出 */
+    bsp_pin_output_enable();                 // 上电后才把显示/蜂鸣器脚切成输出
     bsp_display_init();
     bsp_uart0_init();
     bsp_adc_init();
@@ -174,7 +174,7 @@ void app_power_on_enter(void)
  */
 void app_power_off_loop(void)
 {
-    for (;;) {
+    while (1) {
         while (power_released_stable(KEY_RELEASE_SETTLE_MS) == 0u) {
             SYS_WDT_FEED();
         }

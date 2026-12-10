@@ -12,8 +12,8 @@
 #include "include.h"
 
 void   app_battery_init(void);
-void   app_battery_enable(uint8 enable);   /* 开机使能 / 关机停采 */
+void   app_battery_enable(uint8 enable);   // 开机使能 / 关机停采
 void   app_battery_task(void);
 uint8  app_battery_is_low(void);
 
-#endif /* __APP_BATTERY_H__ */
+#endif // __APP_BATTERY_H__

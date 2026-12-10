@@ -12,6 +12,6 @@
 
 #include "include.h"
 
-void bsp_sleep_enter(void);   /* 阻塞：配好唤醒源后进 SLEEP，被 P02 唤醒才返回 */
+void bsp_sleep_enter(void);   // 阻塞：配好唤醒源后进 SLEEP，被 P02 唤醒才返回
 
-#endif /* __BSP_SLEEP_H__ */
+#endif // __BSP_SLEEP_H__

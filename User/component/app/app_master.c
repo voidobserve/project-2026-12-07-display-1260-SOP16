@@ -170,7 +170,7 @@ void app_master_handle_frame(const uint8 *frame, uint8 length)
         return;
     }
     if (frame[1] != 0x03u) {
-        return;                     /* 异常帧：等超时重试 */
+        return;                     // 异常帧：等超时重试
     }
     if (frame[2] != PROBE_POLL_BYTES) {
         return;
@@ -179,7 +179,7 @@ void app_master_handle_frame(const uint8 *frame, uint8 length)
     master_status_word  = (uint16)(((uint16)frame[3] << 8) | frame[4]);
     master_temperature  = (int16)(((uint16)frame[7] << 8) | frame[8]);
     master_conductivity = (uint16)(((uint16)frame[9] << 8) | frame[10]);
-    /* 0x0007 是 16 位寄存器（大端），液位是整字非零，不能只看高字节 */
+    // 0x0007 是 16 位寄存器（大端），液位是整字非零，不能只看高字节
     master_level        = (uint8)(((((uint16)frame[13] << 8) | frame[14]) != 0u) ? 1u : 0u);
 
     master_valid = ((master_status_word & PROBE_STATUS_DATA_VALID) != 0u) ? 1u : 0u;

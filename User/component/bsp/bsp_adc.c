@@ -16,7 +16,7 @@
  */
 void bsp_adc_init(void)
 {
-    /* P00 = 模拟口 */
+    // P00 = 模拟口
     P0_MD0 &= (uint8)~GPIO_P00_MODE_SEL(0x3);
     P0_MD0 |= GPIO_P00_MODE_SEL(0x3);
 
@@ -24,8 +24,8 @@ void bsp_adc_init(void)
     ADC_ACON1 |= (uint8)(ADC_VREF_SEL(0x2) | ADC_TEN_SEL(0x3));
 
     ADC_CFG1 &= (uint8)~ADC_CLK_SET(0x0F);
-    ADC_CFG1 |= ADC_CLK_SET(ADC_CLOCK_DIV);          /* ADC 时钟 = 48 MHz / (n+1) */
-    ADC_CFG2 = ADC_CHAN0_SMP_TIME(ADC_SAMPLE_CLOCKS);/* 通道 0 采样时钟数 = n+1 */
+    ADC_CFG1 |= ADC_CLK_SET(ADC_CLOCK_DIV);          // ADC 时钟 = 48 MHz / (n+1)
+    ADC_CFG2 = ADC_CHAN0_SMP_TIME(ADC_SAMPLE_CLOCKS);// 通道 0 采样时钟数 = n+1
 
     ADC_ACON0 = (uint8)(ADC_CMP_EN(0x1) | ADC_BIAS_EN(0x1) | ADC_BIAS_SEL(0x1));
 
@@ -33,7 +33,7 @@ void bsp_adc_init(void)
 
     ADC_CFG0 |= (uint8)(ADC_CHAN0_EN(0x1) | ADC_EN(0x1));
 
-    bsp_tick_delay_ms(1u);      /* 等 ADC 模拟部分稳定（≥20 us） */
+    bsp_tick_delay_ms(1u);      // 等 ADC 模拟部分稳定（≥20 us）
 }
 
 /**
@@ -45,7 +45,7 @@ uint16 bsp_adc_read_raw(void)
 
     ADC_CFG0 |= (uint8)ADC_CHAN0_TRG(0x1);
     while (!(ADC_STA & ADC_CHAN0_DONE(0x1))) {
-        /* 等转换完成 */
+        // 等转换完成
     }
     ADC_STA = (uint8)ADC_CHAN0_DONE(0x1);
 

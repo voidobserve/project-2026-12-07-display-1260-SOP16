@@ -15,4 +15,4 @@
 void app_display_init(void);
 void app_display_task(uint8 key_events);
 
-#endif /* __APP_DISPLAY_H__ */
+#endif // __APP_DISPLAY_H__

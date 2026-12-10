@@ -19,4 +19,4 @@ void  bsp_uart0_send(const uint8 *payload, uint8 length);
 void  bsp_uart0_send_byte_bypass(uint8 value);
 #endif
 
-#endif /* __BSP_UART0_H__ */
+#endif // __BSP_UART0_H__

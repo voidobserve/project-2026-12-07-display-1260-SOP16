@@ -13,4 +13,4 @@
 
 uint16 crc16_modbus(const uint8 *payload, uint8 length);
 
-#endif /* __CRC16_H__ */
+#endif // __CRC16_H__

@@ -15,7 +15,7 @@
 #define BUZZER_STATE_GAP    2u
 
 #if BUZZER_PASSIVE
-/* TMR1 半周期 = 48 MHz / 128 / (2 × 2700 Hz) ≈ 69 个计数 ≈ 184 µs → 约 2.72 kHz */
+// TMR1 半周期 = 48 MHz / 128 / (2 × 2700 Hz) ≈ 69 个计数 ≈ 184 µs → 约 2.72 kHz
 #define BUZZER_TMR1_HALF_PERIOD  ((uint16)((SYSCLK / 128u / (BUZZER_TONE_HZ * 2u)) - 1u))
 #endif
 
@@ -61,7 +61,7 @@ void TMR1_IRQHandler(void) interrupt TMR1_IRQn
 
     if (TMR1_CONH & TMR_PRD_PND(0x1)) {
         TMR1_CONH |= TMR_PRD_PND(0x1);
-        PIN_BUZZER = (PIN_BUZZER != 0) ? 0 : 1;   /* 翻转出方波 */
+        PIN_BUZZER = (PIN_BUZZER != 0) ? 0 : 1;   // 翻转出方波
     }
 
     __IRQnIPnPop(TMR1_IRQn);
@@ -130,7 +130,7 @@ void bsp_buzzer_task(void)
         return;
     }
 
-    /* GAP 结束：开始下一声 */
+    // GAP 结束：开始下一声
     buzzer_state = BUZZER_STATE_ON;
     buzzer_deadline = now + BUZZER_ON_MS;
     buzzer_tone_start();

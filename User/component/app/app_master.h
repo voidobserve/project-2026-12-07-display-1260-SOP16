@@ -13,15 +13,15 @@
 #include "include.h"
 
 void   app_master_init(void);
-void   app_master_start(void);      /* 开机：从头开始轮询（P03 已由 app_power 打开） */
-void   app_master_stop(void);       /* 关机：停轮询并清缓存 */
+void   app_master_start(void);      // 开机：从头开始轮询（P03 已由 app_power 打开）
+void   app_master_stop(void);       // 关机：停轮询并清缓存
 void   app_master_task(void);
 void   app_master_handle_frame(const uint8 *frame, uint8 length);
 
-uint8  app_master_is_valid(void);   /* 探头状态位 bit0：数据有效 */
-uint8  app_master_is_offline(void); /* 连续失败 3 次：通讯离线 */
+uint8  app_master_is_valid(void);   // 探头状态位 bit0：数据有效
+uint8  app_master_is_offline(void); // 连续失败 3 次：通讯离线
 int16  app_master_temperature_x10(void);
 uint16 app_master_conductivity_x10(void);
 uint8  app_master_level(void);
 
-#endif /* __APP_MASTER_H__ */
+#endif // __APP_MASTER_H__

@@ -20,9 +20,9 @@ void TMR0_IRQHandler(void) interrupt TMR0_IRQn
     __IRQnIPnPush(TMR0_IRQn);
 
     if (TMR0_CONH & TMR_PRD_PND(0x1)) {
-        TMR0_CONH |= TMR_PRD_PND(0x1);   /* 写 1 清 pending */
+        TMR0_CONH |= TMR_PRD_PND(0x1);   // 写 1 清 pending
         system_tick_ms++;
-        bsp_key_tick_1ms();              /* 按键驱动的 1 ms 扫描节拍 */
+        bsp_key_tick_1ms();              // 按键驱动的 1 ms 扫描节拍
     }
 
     __IRQnIPnPop(TMR0_IRQn);
@@ -34,7 +34,7 @@ void TMR0_IRQHandler(void) interrupt TMR0_IRQn
  */
 void bsp_tick_init(void)
 {
-    TMR_ALLCON = TMR0_CNT_CLR(0x1);                                   /* 计数清零 */
+    TMR_ALLCON = TMR0_CNT_CLR(0x1);                                   // 计数清零
     TMR0_PRH = TMR_PERIOD_VAL_H((BSP_TICK_1MS_PERIOD >> 8) & 0xFFu);
     TMR0_PRL = TMR_PERIOD_VAL_L(BSP_TICK_1MS_PERIOD & 0xFFu);
     TMR0_CONH = TMR_PRD_PND(0x1) | TMR_PRD_IRQ_EN(0x1);
@@ -68,6 +68,6 @@ void bsp_tick_delay_ms(uint16 delay_ms)
 
     start_tick = bsp_tick_ms();
     while ((bsp_tick_ms() - start_tick) < delay_ms) {
-        /* 忙等，1 ms 粒度 */
+        // 忙等，1 ms 粒度
     }
 }

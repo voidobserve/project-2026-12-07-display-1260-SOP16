@@ -73,14 +73,14 @@ static void display_write_byte(uint8 value)
 
     /* 第 9 个时钟（ACK 槽）：把 DIN 释放成高阻，避免与从机 ACK 对拉（板内无串阻）；
      * 这一位 AIP650 本身忽略 */
-    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);   /* DIN 切输入（高阻） */
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);   // DIN 切输入（高阻）
     PIN_DISPLAY_CLK = 0;
     display_delay();
     PIN_DISPLAY_CLK = 1;
     display_delay();
     PIN_DISPLAY_CLK = 0;
-    PIN_DISPLAY_DIN = 1;                        /* 先把锁存器写高 */
-    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);           /* 再切回输出 */
+    PIN_DISPLAY_DIN = 1;                        // 先把锁存器写高
+    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);           // 再切回输出
 }
 
 /**
