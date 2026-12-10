@@ -8,6 +8,7 @@
 
 #include "bsp_display.h"
 #include "bsp_pin.h"
+#include "bsp_irq.h"
 #include "user_config.h"
 #include <intrins.h>
 
@@ -70,7 +71,7 @@ static void display_delay(void)
     }
 }
 
-#if DISPLAY_SELFTEST
+#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
 static uint8 display_ack_release = 1u;   // 1 = 第 9 拍释放 DIN（正常写法）
 static uint8 display_ack_seen;           // 1 = 读到过 ACK
 #endif
@@ -84,7 +85,7 @@ static void display_ack_slot(void)
 {
     uint8 release;
 
-#if DISPLAY_SELFTEST
+#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
     release = display_ack_release;
 #else
     release = 1u;
@@ -99,7 +100,7 @@ static void display_ack_slot(void)
     PIN_DISPLAY_CLK = 1;
     display_delay();
 
-#if DISPLAY_SELFTEST
+#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
     if ((release != 0u) && (PIN_DISPLAY_DIN == 0u)) {
         display_ack_seen = 1u;
     }
@@ -167,10 +168,16 @@ static void display_write_byte(uint8 value)
  */
 static void display_write_frame(uint8 command, uint8 value)
 {
+    /* 一帧约 0.4 ms。主循环里 485/UART/TMR0 中断会插进来拉长 CLK 周期，
+     * 芯片可能因此丢帧；这里整帧关中断，9600 波特率下 0.4 ms 不会丢字节。 */
+    sys_irq_enter_critical();
+
     display_start();
     display_write_byte(command);
     display_write_byte(value);
     display_stop();
+
+    sys_irq_exit_critical();
 }
 
 /**
@@ -229,7 +236,7 @@ void bsp_display_show(const uint8 *segments)
     }
 }
 
-#if DISPLAY_SELFTEST
+#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
 /**
  * @brief  自检：设置第 9 拍的写法
  * @param  release_mode 1=释放 DIN（正常写法），0=推挽拉高（旧写法，用于对比）

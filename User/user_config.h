@@ -97,6 +97,8 @@
  * 3 短鸣 = 没有 ACK。之后屏幕按 全亮 / 逐位 / 逐段 / 全灭 循环，
  * 每轮切换一次"第 9 拍是否释放 DIN"两种写法，用来排除 ACK 影响。 */
 #define DISPLAY_SELFTEST           0u
+/* 正常模式下开机用蜂鸣器报 AIP650 ACK：1 短鸣 = 有应答，3 短鸣 = 无应答（排查用） */
+#define DISPLAY_ACK_REPORT         0u
 #define DISPLAY_SELFTEST_BRIGHTNESS 0u     // 自检固定 8 级最亮
 #define DISPLAY_TEMP_MIN_X10       (-700)  // 传感器温度量程 -70.0 ℃
 #define DISPLAY_TEMP_MAX_X10       1500    // 传感器温度量程 150.0 ℃

@@ -21,7 +21,7 @@ void bsp_display_off(void);                           // 关显示（关机前�
 void bsp_display_set_brightness(uint8 brightness);   // 0=最亮，7=最暗
 void bsp_display_show(const uint8 *segments);         // 4 字节段码，左→右
 
-#if DISPLAY_SELFTEST
+#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
 void  bsp_display_set_ack_mode(uint8 release_mode);   // 1=第 9 拍释放 DIN，0=推挽拉高
 uint8 bsp_display_ack_ok(void);                       // 上一帧是否有 ACK
 void  bsp_display_ack_clear(void);                    // 清 ACK 标志

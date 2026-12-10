@@ -78,8 +78,14 @@ void main(void)
 #else
         receiver_init(&probe_receiver, RECEIVER_PORT_UART0, probe_frame);
         app_master_start();
+#if DISPLAY_ACK_REPORT
+        bsp_display_ack_clear();
+        app_display_init();
+        bsp_buzzer_chirp((bsp_display_ack_ok() != 0u) ? 1u : 3u);   // 1 声=有 ACK，3 声=无
+#else
         app_display_init();
         bsp_buzzer_chirp(1u);        // 开机短鸣一声
+#endif
 #endif
 
 #if USER_DEBUG_LOG_ENABLE
