@@ -1,0 +1,2 @@
+# 统一按 LF 存储与检出（工程规则：UTF-8 无 BOM + LF，check-style E02）
+* text=auto eol=lf
