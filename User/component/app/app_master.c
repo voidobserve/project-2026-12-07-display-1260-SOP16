@@ -5,9 +5,9 @@
  ******************************************************************************/
 
 #include "app_master.h"
-#include "../bsp/bsp_tick.h"
-#include "../transmitter/transmitter.h"
-#include "../../user_config.h"
+#include "bsp/bsp_tick.h"
+#include "transmitter/transmitter.h"
+#include "user_config.h"
 
 #define MASTER_STATE_IDLE         0u
 #define MASTER_STATE_POWER_WAIT   1u

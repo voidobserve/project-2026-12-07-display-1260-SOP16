@@ -12,7 +12,7 @@
 #include "bsp_sleep.h"
 #include "bsp_pin.h"
 #include "bsp_tick.h"
-#include "../../user_config.h"
+#include "user_config.h"
 
 /* PMU_CON2 里温度传感器/VPTAT_ADC 等位（官方例程按 0x70 整段处理） */
 #define PMU_CON2_ANA_BITS      0x70u

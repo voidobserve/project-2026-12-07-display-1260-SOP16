@@ -324,7 +324,7 @@
               <MiscControls>interval(3)</MiscControls>
               <Define></Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\Libraries\Include;..\..\User</IncludePath>
+              <IncludePath>..\..\Libraries\Include;..\..\User;..\..\User\component</IncludePath>
             </VariousControls>
           </C51>
           <Ax51>

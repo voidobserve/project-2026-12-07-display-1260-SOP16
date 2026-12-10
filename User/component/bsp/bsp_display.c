@@ -8,7 +8,7 @@
 
 #include "bsp_display.h"
 #include "bsp_pin.h"
-#include "../../user_config.h"
+#include "user_config.h"
 #include <intrins.h>
 
 #define DISPLAY_CMD_CONTROL     0x48u

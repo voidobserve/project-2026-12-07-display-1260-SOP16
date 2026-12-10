@@ -5,9 +5,9 @@
  ******************************************************************************/
 
 #include "app_battery.h"
-#include "../bsp/bsp_adc.h"
-#include "../bsp/bsp_tick.h"
-#include "../../user_config.h"
+#include "bsp/bsp_adc.h"
+#include "bsp/bsp_tick.h"
+#include "user_config.h"
 
 static uint8  battery_enabled;
 static uint8  battery_ready;      /* 已完成首次 8 次平均 */

@@ -7,7 +7,7 @@
 
 #include "bsp_adc.h"
 #include "bsp_tick.h"
-#include "../../user_config.h"
+#include "user_config.h"
 
 /**
  * @brief  ADC 初始化（P00 / 通道 0 / 内部 VCCA 参考）

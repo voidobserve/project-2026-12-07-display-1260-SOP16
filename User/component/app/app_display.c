@@ -7,11 +7,11 @@
 
 #include "app_display.h"
 #include "app_master.h"
-#include "../bsp/bsp_display.h"
-#include "../bsp/bsp_buzzer.h"
-#include "../bsp/bsp_tick.h"
-#include "../bsp/bsp_key.h"
-#include "../../user_config.h"
+#include "bsp/bsp_display.h"
+#include "bsp/bsp_buzzer.h"
+#include "bsp/bsp_tick.h"
+#include "bsp/bsp_key.h"
+#include "user_config.h"
 
 #define DISPLAY_PAGE_TEMP       0u
 #define DISPLAY_PAGE_COND       1u

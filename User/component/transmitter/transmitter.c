@@ -5,9 +5,9 @@
  ******************************************************************************/
 
 #include "transmitter.h"
-#include "../bsp/bsp_uart0.h"
-#include "../common/crc16.h"
-#include "../../user_config.h"
+#include "bsp/bsp_uart0.h"
+#include "common/crc16.h"
+#include "user_config.h"
 
 static uint8 xdata transmitter_frame[8];
 

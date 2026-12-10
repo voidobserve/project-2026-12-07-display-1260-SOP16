@@ -7,10 +7,10 @@
  ******************************************************************************/
 
 #include "receiver.h"
-#include "../bsp/bsp_uart0.h"
-#include "../bsp/bsp_tick.h"
-#include "../common/crc16.h"
-#include "../../user_config.h"
+#include "bsp/bsp_uart0.h"
+#include "bsp/bsp_tick.h"
+#include "common/crc16.h"
+#include "user_config.h"
 
 /**
  * @brief  初始化一个收帧实例

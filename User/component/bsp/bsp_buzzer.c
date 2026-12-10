@@ -8,7 +8,7 @@
 #include "bsp_buzzer.h"
 #include "bsp_pin.h"
 #include "bsp_tick.h"
-#include "../../user_config.h"
+#include "user_config.h"
 
 #define BUZZER_STATE_IDLE   0u
 #define BUZZER_STATE_ON     1u

@@ -8,7 +8,7 @@
 #include "bsp_tick.h"
 #include "bsp_irq.h"
 #include "bsp_key.h"
-#include "../../user_config.h"
+#include "user_config.h"
 
 static volatile uint32 system_tick_ms;
 

@@ -10,7 +10,7 @@
 #include "bsp_key.h"
 #include "bsp_pin.h"
 #include "bsp_tick.h"
-#include "../../user_config.h"
+#include "user_config.h"
 
 /* 驱动内部事件（与通用按键驱动一致） */
 #define KEY_EVENT_NONE      0u

@@ -9,7 +9,7 @@
 #define __BSP_UART0_H__
 
 #include "include.h"
-#include "../../user_config.h"
+#include "user_config.h"
 
 void  bsp_uart0_init(void);
 uint8 bsp_uart0_get_byte(uint8 *value);
