@@ -57,6 +57,7 @@ static void display_stop(void)
 
 /**
  * @brief  写一个字节（MSB 先出，第 9 个时钟给 ACK 位，忽略）
+ * @param  value 要发送的一个字节
  */
 static void display_write_byte(uint8 value)
 {
@@ -85,6 +86,8 @@ static void display_write_byte(uint8 value)
 
 /**
  * @brief  一帧：命令 + 数据
+ * @param  command 命令字节（0x48 控制 / 0x68~0x6E 四位）
+ * @param  value 数据字节（段码或亮度）
  */
 static void display_write_frame(uint8 command, uint8 value)
 {
@@ -96,6 +99,7 @@ static void display_write_frame(uint8 command, uint8 value)
 
 /**
  * @brief  设置亮度（0 = 最亮，7 = 最暗），同时开显示（八段模式，DP 可用）
+ * @param  brightness 亮度 0（最亮）~7（最暗）
  */
 void bsp_display_set_brightness(uint8 brightness)
 {

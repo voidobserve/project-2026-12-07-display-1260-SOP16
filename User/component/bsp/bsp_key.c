@@ -72,6 +72,7 @@ static uint8 key_armed;       // 0 = 先等松手才认键
 
 /**
  * @brief  读当前按键值（K1 优先）
+ * @return 键值（KEY_VALUE_*，无键为 KEY_VALUE_NONE）
  */
 static uint8 key_read_value(void)
 {
@@ -99,6 +100,7 @@ static uint8 key_timing_ready(void)
 
 /**
  * @brief  消抖：连续 filter_time 次采样一致才算稳定
+ * @param  cur_key 本次采到的键值
  * @return 1 = 消抖通过，0 = 还要等
  */
 static uint8 key_debounced(uint8 cur_key)
@@ -117,6 +119,8 @@ static uint8 key_debounced(uint8 cur_key)
 
 /**
  * @brief  发出一帧按键事件（清连击状态 + 记录最新事件）
+ * @param  key_value 稳定后的键值
+ * @param  key_event 事件码（CLICK/LONG/HOLD）
  */
 static void key_notify(uint8 key_value, uint8 key_event)
 {
@@ -128,6 +132,9 @@ static void key_notify(uint8 key_value, uint8 key_event)
 
 /**
  * @brief  键值发生变化（按下 / 松开）的分支
+ * @param  cur_key 本次键值
+ * @param  key_value 输出：稳定键值
+ * @param  key_event 输出：事件码
  * @return KEY_SCAN_NOTIFY 或 KEY_SCAN_END
  */
 static uint8 key_level_change(uint8 cur_key, uint8 *key_value, uint8 *key_event)
@@ -156,6 +163,9 @@ static uint8 key_level_change(uint8 cur_key, uint8 *key_value, uint8 *key_event)
 
 /**
  * @brief  键值没变（按住 / 没按）的分支：长按、HOLD、松手出单击
+ * @param  cur_key 本次键值
+ * @param  key_value 输出：稳定键值
+ * @param  key_event 输出：事件码
  * @return KEY_SCAN_NOTIFY 或 KEY_SCAN_END
  */
 static uint8 key_steady(uint8 cur_key, uint8 *key_value, uint8 *key_event)
@@ -252,6 +262,7 @@ void bsp_key_tick_1ms(void)
 
 /**
  * @brief  是否允许认键（0 = 等松手）
+ * @param  armed 1=正常认键，0=等键松开后才认
  */
 void bsp_key_arm(uint8 armed)
 {
@@ -260,6 +271,7 @@ void bsp_key_arm(uint8 armed)
 
 /**
  * @brief  当前是否有键按下（原始电平，不消抖）
+ * @return 1=有键按下（未消抖）
  */
 uint8 bsp_key_raw_pressed(void)
 {

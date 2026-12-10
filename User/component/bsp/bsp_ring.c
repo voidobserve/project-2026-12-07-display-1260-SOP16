@@ -24,6 +24,8 @@ void bsp_ring_init(bsp_ring_t *ring, uint8 *buffer, uint8 size)
 
 /**
  * @brief  取出一个字节（主循环调用）
+ * @param  ring 环形缓冲
+ * @param  value 输出：取出的字节
  * @return 1 = 取到，0 = 空
  */
 uint8 bsp_ring_get(bsp_ring_t *ring, uint8 *value)

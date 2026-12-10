@@ -24,6 +24,7 @@ static uint8 power_state;
 
 /**
  * @brief  原始电平连续稳定"没按" stable_ms 才认为松手
+ * @param  stable_ms 电平需保持松开的毫秒数
  * @return 1 = 已稳定松开，0 = 还按着/时间没到
  */
 static uint8 power_released_stable(uint16 stable_ms)
@@ -58,6 +59,7 @@ static void power_wake_restore(void)
 
 /**
  * @brief  关机态等长按：拿到 K1 长按返回 1，松手/超时返回 0
+ * @return 1=检测到长按，0=松手或超时
  * @note   每圈都要扫键：不能在这里再套"等松手"的忙等，否则按键驱动被饿死、
  *         抖动键会把 press_cnt 一直累加到长按阈值（误开机）
  */
@@ -141,6 +143,7 @@ void app_power_init(void)
 
 /**
  * @brief  是否开机
+ * @return 1=开机态，0=关机态
  */
 uint8 app_power_is_on(void)
 {
@@ -192,6 +195,7 @@ void app_power_off_loop(void)
 
 /**
  * @brief  开机态任务：长按关机 + 指示灯
+ * @param  key_events 本次拿到的按键事件位（BSP_KEY_EVENT_*）
  */
 void app_power_task(uint8 key_events)
 {

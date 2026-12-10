@@ -17,6 +17,8 @@ static uint32 battery_next_tick;
 
 /**
  * @brief  ADC 原始值换算成电池 mV
+ * @param  adc_raw 12 位 ADC 原始值（0~4095）
+ * @return 电池电压（mV）
  */
 static uint16 battery_adc_to_mv(uint16 adc_raw)
 {
@@ -56,6 +58,7 @@ void app_battery_init(void)
 
 /**
  * @brief  使能/停止采样；使能后先等 2 s 再采（避开探头上电的电压跌落）
+ * @param  enable 1=开始采样，0=停机并清状态
  */
 void app_battery_enable(uint8 enable)
 {
@@ -113,6 +116,7 @@ void app_battery_task(void)
 
 /**
  * @brief  是否低电压（首次采样完成前不报低电）
+ * @return 1=低电；首次采样完成前恒 0
  */
 uint8 app_battery_is_low(void)
 {

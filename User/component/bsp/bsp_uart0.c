@@ -63,6 +63,8 @@ void bsp_uart0_init(void)
 
 /**
  * @brief  从接收环形缓冲取一个字节
+ * @param  value 输出：取出的字节
+ * @return 1=取到，0=无数据
  */
 uint8 bsp_uart0_get_byte(uint8 *value)
 {
@@ -71,6 +73,8 @@ uint8 bsp_uart0_get_byte(uint8 *value)
 
 /**
  * @brief  向 485 总线发一帧（Modbus 请求）
+ * @param  payload 待发数据
+ * @param  length 字节数
  */
 void bsp_uart0_send(const uint8 *payload, uint8 length)
 {
@@ -96,6 +100,7 @@ void bsp_uart0_send(const uint8 *payload, uint8 length)
 #if USER_DEBUG_LOG_ENABLE
 /**
  * @brief  调试打印用：DE 打开→发一个字节→释放（很慢，只用于台架）
+ * @param  value 要发送的字节（不切换 DE）
  */
 void bsp_uart0_send_byte_bypass(uint8 value)
 {

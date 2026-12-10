@@ -116,6 +116,7 @@ void bsp_pin_buzzer_set(uint8 on)
 
 /**
  * @brief  K1 原始电平：1 = 按下
+ * @return 1=K1 按下
  */
 uint8 bsp_pin_key_power_raw(void)
 {
@@ -124,6 +125,7 @@ uint8 bsp_pin_key_power_raw(void)
 
 /**
  * @brief  K2 原始电平：1 = 按下
+ * @return 1=K2 按下
  */
 uint8 bsp_pin_key_unit_raw(void)
 {

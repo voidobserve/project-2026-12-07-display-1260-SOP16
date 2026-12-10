@@ -30,6 +30,7 @@ void receiver_init(receiver_t *rx, uint8 port, uint8 *buffer)
 
 /**
  * @brief  从串口环形缓冲搬字节、判帧、校验
+ * @param  rx 接收上下文
  * @note   主循环每圈调用；不阻塞
  */
 void receiver_poll(receiver_t *rx)
@@ -83,6 +84,9 @@ void receiver_poll(receiver_t *rx)
 
 /**
  * @brief  取走一帧
+ * @param  rx 接收上下文
+ * @param  frame 输出：帧缓冲
+ * @param  length 输出：帧长度
  * @return 1 = 取到（长度写入 *length），0 = 没有
  */
 uint8 receiver_take_frame(receiver_t *rx, uint8 *frame, uint8 *length)

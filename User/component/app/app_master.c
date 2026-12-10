@@ -40,6 +40,7 @@ static void master_clear_cache(void)
 
 /**
  * @brief  发一次 6 寄存器读请求（0x0002~0x0007）
+ * @param  now 当前毫秒节拍
  */
 static void master_send_poll(uint32 now)
 {
@@ -52,6 +53,7 @@ static void master_send_poll(uint32 now)
 
 /**
  * @brief  重发一次当前请求
+ * @param  now 当前毫秒节拍
  */
 static void master_resend(uint32 now)
 {
@@ -62,6 +64,7 @@ static void master_resend(uint32 now)
 
 /**
  * @brief  应答超时：先重试，再记一次失败
+ * @param  now 当前毫秒节拍
  */
 static void master_handle_timeout(uint32 now)
 {
@@ -157,6 +160,8 @@ void app_master_task(void)
 
 /**
  * @brief  处理探头应答帧（0x03，6 个寄存器 = 12 字节数据）
+ * @param  frame 应答帧（地址/功能码/字节数/12 字节数据/CRC）
+ * @param  length 帧总长度（字节）
  */
 void app_master_handle_frame(const uint8 *frame, uint8 length)
 {
@@ -191,6 +196,7 @@ void app_master_handle_frame(const uint8 *frame, uint8 length)
 
 /**
  * @brief  数据是否有效（探头状态位 bit0）
+ * @return 1=探头状态位 bit0=1（数据有效）
  */
 uint8 app_master_is_valid(void)
 {
@@ -199,6 +205,7 @@ uint8 app_master_is_valid(void)
 
 /**
  * @brief  是否已判定离线（连续失败 3 次）
+ * @return 1=连续失败达 PROBE_OFFLINE_FAIL_COUNT
  */
 uint8 app_master_is_offline(void)
 {
@@ -207,6 +214,7 @@ uint8 app_master_is_offline(void)
 
 /**
  * @brief  温度 ×10 ℃（有符号）
+ * @return 温度 ×10 ℃（有符号）
  */
 int16 app_master_temperature_x10(void)
 {
@@ -215,6 +223,7 @@ int16 app_master_temperature_x10(void)
 
 /**
  * @brief  电导率 ×10 µS/cm
+ * @return 电导率 ×10 µS/cm
  */
 uint16 app_master_conductivity_x10(void)
 {
@@ -223,6 +232,7 @@ uint16 app_master_conductivity_x10(void)
 
 /**
  * @brief  液位（0=无水，1=有水）
+ * @return 1=探头接触水面（0x0007 非零）
  */
 uint8 app_master_level(void)
 {

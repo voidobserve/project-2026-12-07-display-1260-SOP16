@@ -69,6 +69,7 @@ static void display_fill_error(void)
 
 /**
  * @brief  无符号整数右对齐显示（最多 4 位）
+ * @param  value 右对齐无符号整数（0~9999）
  */
 static void display_fill_uint(uint16 value)
 {
@@ -91,6 +92,7 @@ static void display_fill_uint(uint16 value)
 
 /**
  * @brief  有符号一位小数右对齐显示（如 25.3 / -5.3 / 302.0）
+ * @param  value_x10 ×10 单位的数值（可负）
  * @return 1 = 放得下，0 = 超出 4 位
  */
 static uint8 display_fill_decimal(int32 value_x10)
@@ -146,6 +148,7 @@ static uint8 display_fill_decimal(int32 value_x10)
 
 /**
  * @brief  温度页：℃ 或 ℉，一位小数；超传感器量程返回 0
+ * @return 1=已组码，0=超量程显示 ----
  */
 static uint8 display_compose_temperature(void)
 {
@@ -166,6 +169,7 @@ static uint8 display_compose_temperature(void)
 
 /**
  * @brief  电导率页：<1000 一位小数，>=1000 整数；越界返回 0
+ * @return 1=已组码，0=无效/超量程显示 ----
  */
 static uint8 display_compose_conductivity(void)
 {
@@ -240,6 +244,7 @@ static void display_compose_current(void)
 
 /**
  * @brief  段码有变化（或强制）才写 AIP650（省电、少误码）
+ * @param  force 1=无条件整屏重写，0=仅段码变化时写
  */
 static void display_refresh(uint8 force)
 {

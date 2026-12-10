@@ -38,6 +38,7 @@ void bsp_adc_init(void)
 
 /**
  * @brief  触发一次转换并读 12 位结果（0~4095）
+ * @return 12 位 ADC 原始值（0~4095）
  */
 uint16 bsp_adc_read_raw(void)
 {

@@ -138,6 +138,7 @@ void bsp_buzzer_task(void)
 
 /**
  * @brief  是否还在响（关机时等它响完再断电）
+ * @return 1=还在响或等间隔，0=空闲
  */
 uint8 bsp_buzzer_busy(void)
 {

@@ -45,6 +45,7 @@ void bsp_tick_init(void)
 
 /**
  * @brief  取当前毫秒计数
+ * @return 开机以来的毫秒数（32 位回绕）
  */
 uint32 bsp_tick_ms(void)
 {
