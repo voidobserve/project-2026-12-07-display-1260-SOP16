@@ -1,0 +1,131 @@
+// encoding UTF-8
+/******************************************************************************
+ * 模块：bsp_pin
+ * 职责：显示板引脚初始化与电平控制
+ * 注意：上电第一步是 P03=0、P11=0（全断、485 收），其它脚随后
+ ******************************************************************************/
+
+#include "bsp_pin.h"
+#include "../../user_config.h"
+
+/**
+ * @brief  显示板引脚初始化（上电即关机态：电源关、AIP650/蜂鸣器脚保持高阻）
+ */
+void bsp_pin_init(void)
+{
+    /* 先把锁存器写成安全电平，再切输出，避免复位/切换瞬间的毛刺 */
+    PIN_POWER_EN = BSP_POWER_OFF;
+    P0_MD0 &= (uint8)~GPIO_P03_MODE_SEL(0x3);
+    P0_MD0 |= GPIO_P03_MODE_SEL(0x1);
+
+    PIN_485_DIR = BSP_485_DIR_RX;
+    P1_MD0 &= (uint8)~GPIO_P11_MODE_SEL(0x3);
+    P1_MD0 |= GPIO_P11_MODE_SEL(0x1);
+
+    /* 按键：输入 + 内部上拉（按下为低） */
+    P0_MD0 &= (uint8)~GPIO_P02_MODE_SEL(0x3);
+    P0_MD0 |= GPIO_P02_MODE_SEL(0x0);
+    P0_PU  |= GPIO_P02_PULL_UP(0x1);
+
+    P3_MD0 &= (uint8)~GPIO_P30_MODE_SEL(0x3);
+    P3_MD0 |= GPIO_P30_MODE_SEL(0x0);
+    P3_PU  |= GPIO_P30_PULL_UP(0x1);
+
+    /* LED：先写灭，再切输出（高=亮） */
+    PIN_LED_GREEN = BSP_LED_OFF;
+    P2_MD0 &= (uint8)~GPIO_P27_MODE_SEL(0x3);
+    P2_MD0 |= GPIO_P27_MODE_SEL(0x1);
+
+    PIN_LED_RED = BSP_LED_OFF;
+    P2_MD0 &= (uint8)~GPIO_P21_MODE_SEL(0x3);
+    P2_MD0 |= GPIO_P21_MODE_SEL(0x1);
+
+    /* AIP650 两线与蜂鸣器：P03 上电前保持输入（高阻），
+     * 避免往未上电的 AIP650（板内无串阻）或蜂鸣器回路灌电流；
+     * 开机时由 bsp_pin_output_enable() 切成输出 */
+    P1_MD1 &= (uint8)~(GPIO_P14_MODE_SEL(0x3) |
+                       GPIO_P15_MODE_SEL(0x3) |
+                       GPIO_P16_MODE_SEL(0x3));
+
+    /* 清掉睡眠唤醒通道映射（睡眠时由 bsp_sleep 重新配置） */
+    FIN_S10 = 0x0;
+}
+
+/**
+ * @brief  开机（P03 已上电）后把 AIP650/蜂鸣器脚切成输出，空闲电平为高
+ */
+void bsp_pin_output_enable(void)
+{
+    /* 空闲电平先写锁存器，再切输出 */
+    PIN_DISPLAY_DIN = 1;
+    PIN_DISPLAY_CLK = 1;
+    PIN_BUZZER = BSP_BUZZER_OFF_LEVEL;
+
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
+    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);
+    P1_MD1 &= (uint8)~GPIO_P14_MODE_SEL(0x3);
+    P1_MD1 |= GPIO_P14_MODE_SEL(0x1);
+    P1_MD1 &= (uint8)~GPIO_P16_MODE_SEL(0x3);
+    P1_MD1 |= GPIO_P16_MODE_SEL(0x1);
+}
+
+/**
+ * @brief  485 方向
+ * @param  direction : BSP_485_DIR_RX / BSP_485_DIR_TX
+ */
+void bsp_pin_485_direction(uint8 direction)
+{
+    PIN_485_DIR = (direction == BSP_485_DIR_TX) ? 1 : 0;
+}
+
+/**
+ * @brief  探头 9V + 3.3V_SW 电源使能（同时控制 485 芯片与数码管）
+ * @param  enable : BSP_POWER_ON / BSP_POWER_OFF
+ */
+void bsp_pin_power_enable(uint8 enable)
+{
+    PIN_POWER_EN = (enable == BSP_POWER_ON) ? 1 : 0;
+}
+
+/**
+ * @brief  LED 控制
+ * @param  led_index : BSP_LED_GREEN（P27）/ BSP_LED_RED（P21）
+ * @param  on        : BSP_LED_ON / BSP_LED_OFF
+ */
+void bsp_pin_led_set(uint8 led_index, uint8 on)
+{
+    uint8 level;
+
+    level = (on == BSP_LED_ON) ? 1 : 0;
+    if (led_index == BSP_LED_GREEN) {
+        PIN_LED_GREEN = level;
+    } else if (led_index == BSP_LED_RED) {
+        PIN_LED_RED = level;
+    }
+}
+
+/**
+ * @brief  蜂鸣器通断（有源：on=低电平响；无源由 bsp_buzzer 翻转）
+ *
+ * @param  on : 1 = 响，0 = 不响
+ */
+void bsp_pin_buzzer_set(uint8 on)
+{
+    PIN_BUZZER = (on != 0u) ? BSP_BUZZER_ON_LEVEL : BSP_BUZZER_OFF_LEVEL;
+}
+
+/**
+ * @brief  K1 原始电平：1 = 按下
+ */
+uint8 bsp_pin_key_power_raw(void)
+{
+    return (PIN_KEY_POWER == 0) ? 1u : 0u;
+}
+
+/**
+ * @brief  K2 原始电平：1 = 按下
+ */
+uint8 bsp_pin_key_unit_raw(void)
+{
+    return (PIN_KEY_UNIT == 0) ? 1u : 0u;
+}

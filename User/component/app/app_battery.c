@@ -1,0 +1,123 @@
+// encoding UTF-8
+/******************************************************************************
+ * 模块：app_battery
+ * 职责：电池电压采样与低电判断（带回差、开机延时）
+ ******************************************************************************/
+
+#include "app_battery.h"
+#include "../bsp/bsp_adc.h"
+#include "../bsp/bsp_tick.h"
+#include "../../user_config.h"
+
+static uint8  battery_enabled;
+static uint8  battery_ready;      /* 已完成首次 8 次平均 */
+static uint8  battery_low;
+static uint16 battery_mv_value;
+static uint32 battery_next_tick;
+
+/**
+ * @brief  ADC 原始值换算成电池 mV
+ */
+static uint16 battery_adc_to_mv(uint16 adc_raw)
+{
+    uint32 mv;
+
+    mv = ((uint32)adc_raw * BATTERY_ADC_VREF_MV *
+          (BATTERY_DIVIDER_R_TOP_K + BATTERY_DIVIDER_R_BOTTOM_K)) /
+         ((uint32)BATTERY_ADC_MAX * BATTERY_DIVIDER_R_BOTTOM_K);
+    return (uint16)mv;
+}
+
+/**
+ * @brief  按回差更新低电标志
+ */
+static void battery_update_low(void)
+{
+    if (battery_low == 0u) {
+        if (battery_mv_value < BATTERY_LOW_MV) {
+            battery_low = 1u;
+        }
+    } else if (battery_mv_value >= BATTERY_RECOVER_MV) {
+        battery_low = 0u;
+    }
+}
+
+/**
+ * @brief  初始化（默认停采）
+ */
+void app_battery_init(void)
+{
+    battery_enabled   = 0u;
+    battery_ready     = 0u;
+    battery_low       = 0u;
+    battery_mv_value  = 0u;
+    battery_next_tick = 0u;
+}
+
+/**
+ * @brief  使能/停止采样；使能后先等 2 s 再采（避开探头上电的电压跌落）
+ */
+void app_battery_enable(uint8 enable)
+{
+    if (enable != 0u) {
+        battery_enabled   = 1u;
+        battery_ready     = 0u;
+        battery_low       = 0u;
+        battery_next_tick = bsp_tick_ms() + BATTERY_SETTLE_MS;
+    } else {
+        battery_enabled = 0u;
+        battery_ready   = 0u;
+        battery_low     = 0u;
+    }
+}
+
+/**
+ * @brief  采样任务（非阻塞）
+ */
+void app_battery_task(void)
+{
+    uint32 now;
+    uint32 sum;
+    uint8  index;
+
+    if (battery_enabled == 0u) {
+        return;
+    }
+
+    now = bsp_tick_ms();
+    if ((int32)(now - battery_next_tick) < 0) {
+        return;
+    }
+    battery_next_tick = now + BATTERY_SAMPLE_MS;
+
+    if (battery_ready == 0u) {
+        /* 首次：连续采 8 次求平均 */
+        sum = 0u;
+        for (index = 0u; index < (uint8)(1u << BATTERY_FILTER_SHIFT); index++) {
+            sum += (uint32)battery_adc_to_mv(bsp_adc_read_raw());
+        }
+        battery_mv_value = (uint16)(sum >> BATTERY_FILTER_SHIFT);
+        battery_ready = 1u;
+    } else {
+        /* 之后：一阶滤波（新值占 1/8） */
+        uint16 sample_mv;
+
+        sample_mv = battery_adc_to_mv(bsp_adc_read_raw());
+        battery_mv_value = (uint16)(((uint32)battery_mv_value *
+                                     ((1u << BATTERY_FILTER_SHIFT) - 1u) + sample_mv) >>
+                                    BATTERY_FILTER_SHIFT);
+    }
+
+    battery_update_low();
+}
+
+/**
+ * @brief  是否低电压（首次采样完成前不报低电）
+ */
+uint8 app_battery_is_low(void)
+{
+    if ((battery_ready != 0u) && (battery_low != 0u)) {
+        return 1u;
+    }
+    return 0u;
+}

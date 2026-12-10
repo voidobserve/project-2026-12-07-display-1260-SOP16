@@ -1,0 +1,210 @@
+// encoding UTF-8
+/******************************************************************************
+ * 模块：app_power
+ * 职责：开关机状态机（上电默认关机、关机进 SLEEP、长按唤醒）
+ ******************************************************************************/
+
+#include "app_power.h"
+#include "app_master.h"
+#include "app_battery.h"
+#include "../bsp/bsp_pin.h"
+#include "../bsp/bsp_tick.h"
+#include "../bsp/bsp_key.h"
+#include "../bsp/bsp_adc.h"
+#include "../bsp/bsp_buzzer.h"
+#include "../bsp/bsp_display.h"
+#include "../bsp/bsp_sleep.h"
+#include "../bsp/bsp_uart0.h"
+#include "../../user_config.h"
+
+#define POWER_STATE_OFF    0u
+#define POWER_STATE_ON     1u
+
+static uint8 power_state;
+
+/**
+ * @brief  原始电平连续稳定"没按" stable_ms 才认为松手
+ * @return 1 = 已稳定松开，0 = 还按着/时间没到
+ */
+static uint8 power_released_stable(uint16 stable_ms)
+{
+    uint32 start;
+
+    if (bsp_key_raw_pressed() != 0u) {
+        return 0u;
+    }
+    start = bsp_tick_ms();
+    while ((uint32)(bsp_tick_ms() - start) < stable_ms) {
+        SYS_WDT_FEED();
+        if (bsp_key_raw_pressed() != 0u) {
+            return 0u;
+        }
+    }
+    return 1u;
+}
+
+/**
+ * @brief  唤醒后恢复引脚/节拍/按键（SLEEP 里改过时钟和 IO）
+ */
+static void power_wake_restore(void)
+{
+    bsp_pin_init();
+    bsp_tick_init();
+    bsp_key_init();
+    bsp_key_arm(1u);       /* 唤醒时的按下就是要认的 */
+    bsp_buzzer_init();
+    IE_EA = 1;
+}
+
+/**
+ * @brief  关机态等长按：拿到 K1 长按返回 1，松手/超时返回 0
+ * @note   每圈都要扫键：不能在这里再套"等松手"的忙等，否则按键驱动被饿死、
+ *         抖动键会把 press_cnt 一直累加到长按阈值（误开机）
+ */
+static uint8 power_wait_long_press(void)
+{
+    uint32 start;
+    uint32 released_tick;
+    uint8  released;
+    uint8  events;
+
+    start = bsp_tick_ms();
+    released = 0u;
+    released_tick = start;
+
+    for (;;) {
+        uint32 now;
+
+        SYS_WDT_FEED();
+        events = bsp_key_scan();
+        if ((events & BSP_KEY_EVENT_POWER_LONG) != 0u) {
+            return 1u;
+        }
+
+        now = bsp_tick_ms();
+        if (bsp_key_raw_pressed() != 0u) {
+            released = 0u;
+        } else if (released == 0u) {
+            released = 1u;
+            released_tick = now;
+        } else if ((uint32)(now - released_tick) >= KEY_RELEASE_SETTLE_MS) {
+            return 0u;
+        }
+
+        if ((uint32)(now - start) >= KEY_WAKE_TIMEOUT_MS) {
+            return 0u;      /* 兜底：驱动异常时不至于一直醒着 */
+        }
+    }
+}
+
+/**
+ * @brief  关机序列：短鸣 -> 关显示/灯 -> P03 断电 -> 引脚回到高阻安全态
+ */
+static void power_shutdown(void)
+{
+    uint8 guard;
+
+    bsp_buzzer_chirp(1u);
+    for (guard = 0u; guard < BUZZER_SHUTDOWN_GUARD; guard++) {
+        if (bsp_buzzer_busy() == 0u) {
+            break;
+        }
+        SYS_WDT_FEED();
+        bsp_buzzer_task();
+        bsp_tick_delay_ms(10u);
+    }
+
+    app_master_stop();
+    app_battery_enable(0u);
+    bsp_display_off();
+    bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_OFF);
+    bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
+    bsp_pin_power_enable(BSP_POWER_OFF);
+    bsp_pin_init();          /* AIP650/蜂鸣器脚回高阻，避免给断电的 AIP650 反灌 */
+    power_state = POWER_STATE_OFF;
+}
+
+/**
+ * @brief  初始化：上电默认关机
+ */
+void app_power_init(void)
+{
+    power_state = POWER_STATE_OFF;
+    bsp_pin_power_enable(BSP_POWER_OFF);
+    bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_OFF);
+    bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
+
+    if (bsp_key_raw_pressed() != 0u) {
+        bsp_key_arm(0u);   /* 上电时键按着：先松手才认键 */
+    }
+}
+
+/**
+ * @brief  是否开机
+ */
+uint8 app_power_is_on(void)
+{
+    return (power_state == POWER_STATE_ON) ? 1u : 0u;
+}
+
+/**
+ * @brief  开机初始化：P03 上电 + 显示/UART/ADC/电池
+ */
+void app_power_on_enter(void)
+{
+    power_state = POWER_STATE_ON;
+
+    bsp_pin_power_enable(BSP_POWER_ON);
+    bsp_tick_delay_ms(POWER_ON_SETTLE_MS);   /* 等 AIP650/485 上电稳定 */
+
+    bsp_pin_output_enable();                 /* 上电后才把显示/蜂鸣器脚切成输出 */
+    bsp_display_init();
+    bsp_uart0_init();
+    bsp_adc_init();
+
+    app_battery_init();
+    app_battery_enable(1u);
+
+    bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_ON);
+    bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
+}
+
+/**
+ * @brief  关机态主循环：等松手 -> 进 SLEEP -> 被唤醒 -> 判长按 -> 开机
+ */
+void app_power_off_loop(void)
+{
+    for (;;) {
+        while (power_released_stable(KEY_RELEASE_SETTLE_MS) == 0u) {
+            SYS_WDT_FEED();
+        }
+
+#if POWER_LOW_POWER_EN
+        bsp_sleep_enter();
+        power_wake_restore();
+#endif
+
+        if (power_wait_long_press() != 0u) {
+            return;
+        }
+    }
+}
+
+/**
+ * @brief  开机态任务：长按关机 + 指示灯
+ */
+void app_power_task(uint8 key_events)
+{
+    if (power_state != POWER_STATE_ON) {
+        return;
+    }
+
+    if ((key_events & BSP_KEY_EVENT_POWER_LONG) != 0u) {
+        power_shutdown();
+        return;
+    }
+
+    bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_ON);
+    bsp_pin_led_set(BSP_LED_RED,
+                    (app_battery_is_low() != 0u) ? BSP_LED_ON : BSP_LED_OFF);
+}
