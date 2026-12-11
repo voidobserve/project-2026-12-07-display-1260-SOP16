@@ -15,15 +15,15 @@
 /**
  * @brief  初始化一个收帧实例
  * @param  rx     : 实例
- * @param  port   : RECEIVER_PORT_UART0 / RECEIVER_PORT_UART1
  * @param  buffer : 帧缓冲（>= RECEIVER_FRAME_MAX 字节）
+ * @note   字节来源固定是 485（bsp_uart1）；原来那个 port 参数是 485 还在 UART0 上时
+ *         留下的，已经没用了，删掉
  */
-void receiver_init(receiver_t *rx, uint8 port, uint8 *buffer)
+void receiver_init(receiver_t *rx, uint8 *buffer)
 {
     rx->buffer         = buffer;
     rx->length         = 0u;
     rx->last_byte_tick = 0u;
-    rx->port           = port;
     rx->frame_ready    = 0u;
     rx->overflow       = 0u;
 }

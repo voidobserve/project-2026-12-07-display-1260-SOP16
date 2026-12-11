@@ -50,16 +50,23 @@ static uint8 power_released_stable(uint16 stable_ms)
 
 #if POWER_LOW_POWER_EN
 /**
- * @brief  唤醒后恢复引脚/节拍/按键（SLEEP 里改过时钟和 IO）
- * @note   只有进过 SLEEP 才需要；`POWER_LOW_POWER_EN=0` 时不编译本函数
+ * @brief  唤醒后重新初始化（SLEEP 里改过时钟，且所有 IO 被设成模拟输入）
+ * @note   顺序有讲究：`bsp_pin_init()` 先把脚恢复成"关机安全态"（P03=0、P12 低、按键上拉），
+ *         再 init 外设——UART 的复用脚（P27/P13）和 ADC 的 P00 都在各自的 init 里配回来；
+ *         `bsp_adc_init()` 内部改用 SDK 的 delay_ms，不依赖节拍/中断
  */
 static void power_wake_restore(void)
 {
-    bsp_pin_init();
+    bsp_pin_init();        // 安全态：P03=0、P11/P12 低、P02/P30 上拉、显示脚回高阻
     bsp_tick_init();
     bsp_key_init();
-    bsp_key_arm(1u);       // 唤醒时的按下就是要认的
     bsp_buzzer_init();
+#if USER_DEBUG_LOG_ENABLE
+    bsp_uart0_init();      // 调试口（UART0/P27）：重新打开模块时钟并复用 P27
+#endif
+    bsp_uart1_init();      // 485（UART1/P13 复用 + RX 中断；P12 由发送时再路由）
+    bsp_adc_init();        // P00 模拟口 + 内部 2.4 V 参考（内部用 delay_ms，不依赖 tick）
+    bsp_key_arm(1u);       // 唤醒时的按下就是要认的
     IE_EA = 1;
 }
 #endif
@@ -167,11 +174,8 @@ void app_power_on_enter(void)
     bsp_tick_delay_ms(POWER_ON_SETTLE_MS);   // 等 AIP650/485 上电稳定
 
     bsp_pin_output_enable();                 // 上电后才把显示/蜂鸣器脚切成输出
-    bsp_display_init();
-    bsp_uart0_init();                        // 调试口（UART0/P27）：先起来才能打印
-    bsp_uart1_init();                        // 485（UART1/P12/P13/P11）
+    bsp_display_init();                      // AIP650 掉电丢状态：每次开机都必须重发
     BSP_DISPLAY_REPORT(0u);             // 0 = 开机初始化之后（frames 应为 6）
-    bsp_adc_init();
 
     app_battery_init();
     app_battery_enable(1u);

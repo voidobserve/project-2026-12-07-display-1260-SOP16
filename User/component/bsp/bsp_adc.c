@@ -6,7 +6,6 @@
  ******************************************************************************/
 
 #include "bsp_adc.h"
-#include "bsp_tick.h"
 #include "user_config.h"
 
 /**
@@ -16,6 +15,8 @@
  *         算成"读数没怎么变"；内部基准只跟带隙有关，跟电池/3.3 V 都无关。
  *         分压后满量程约 1.5 V（9 V ÷ 6），对 2.4 V 参考还有 0.9 V 余量。
  *         源阻抗约 16.7 kΩ（100K∥20K），采样时间给到 32 个时钟（3 MHz 下约 10.7 µs）
+ * @note   末尾的 1 ms 延时用 SDK 的 delay_ms()（纯忙等），**不依赖 TMR0/中断**，
+ *         所以总中断打开之前调用也安全（2026-12-11 用 tick 延时时踩过死等的坑）
  */
 void bsp_adc_init(void)
 {
@@ -39,7 +40,7 @@ void bsp_adc_init(void)
 
     ADC_CFG0 |= (uint8)(ADC_CHAN0_EN(0x1) | ADC_EN(0x1));
 
-    bsp_tick_delay_ms(1u); // 等 ADC 模拟部分与内部基准稳定（≥20 us）
+    delay_ms(1u); // 等 ADC 模拟部分与内部基准稳定（≥20 us）：用 SDK 的忙等，不依赖 TMR0/中断
 }
 
 /**

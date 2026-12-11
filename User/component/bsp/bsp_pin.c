@@ -41,11 +41,11 @@ void bsp_pin_init(void)
 
     // LED：先写灭，再切输出（高=亮）
 #if USER_DEBUG_LOG_ENABLE
-    /* P27 借给调试串口当 UART0_TX 了，不再配置成绿灯（bsp_uart0_init 会把它切成复用输出） */
+    // P27 借给调试串口当 UART0_TX 了，不再配置成绿灯（bsp_uart0_init 会把它切成复用输出）
 #else
     PIN_LED_GREEN = BSP_LED_OFF;
-    P2_MD0 &= (uint8)~GPIO_P27_MODE_SEL(0x3);
-    P2_MD0 |= GPIO_P27_MODE_SEL(0x1);
+    P2_MD1 &= (uint8)~GPIO_P27_MODE_SEL(0x3); // P27 在 P2_MD1 的 bit7:6（P2_MD0 的 bit7:6 是 P23）
+    P2_MD1 |= GPIO_P27_MODE_SEL(0x1);
 #endif
 
     PIN_LED_RED = BSP_LED_OFF;
@@ -56,6 +56,7 @@ void bsp_pin_init(void)
      * 避免往未上电的 AIP650（板内无串阻）或蜂鸣器回路灌电流；
      * 开机时由 bsp_pin_output_enable() 切成输出 */
     P1_MD1 &= (uint8) ~(GPIO_P14_MODE_SEL(0x3) | GPIO_P15_MODE_SEL(0x3) | GPIO_P16_MODE_SEL(0x3));
+    
 
     // 清掉睡眠唤醒通道映射（睡眠时由 bsp_sleep 重新配置）
     FIN_S10 = 0x0;

@@ -14,10 +14,6 @@
 #include "bsp/bsp_key.h"
 #include "user_config.h"
 
-#if USER_DEBUG_LOG_ENABLE
-#include <stdio.h>
-#endif
-
 #define DISPLAY_PAGE_TEMP  0u
 #define DISPLAY_PAGE_COND  1u
 #define DISPLAY_PAGE_COUNT 2u
@@ -265,11 +261,9 @@ static void display_refresh(uint8 force)
     }
 
     bsp_display_show(display_segments);
-#if USER_DEBUG_LOG_ENABLE
-    printf("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n", (uint8)display_page, (uint8)display_unit_fahrenheit,
-           (unsigned)display_segments[0], (unsigned)display_segments[1], (unsigned)display_segments[2],
-           (unsigned)display_segments[3]);
-#endif
+    LOG("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n", (uint8)display_page,
+        (uint8)display_unit_fahrenheit, (unsigned)display_segments[0], (unsigned)display_segments[1],
+        (unsigned)display_segments[2], (unsigned)display_segments[3]);
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
         display_written[index] = display_segments[index];
     }
@@ -467,12 +461,14 @@ static void selftest_pattern_round(void)
  */
 void app_display_selftest(void)
 {
+    LOG("app_display_selftest()\n");
+    // printf("app_display_selftest()\n");
     // BSP_DISPLAY_REPORT(1u);              // 1 = 自检第一屏之前
     bsp_display_ack_clear();
     bsp_display_set_brightness(DISPLAY_SELFTEST_BRIGHTNESS);
     bsp_display_show(selftest_all_on);
     while (1) {
-        SYS_WDT_FEED(); 
+        SYS_WDT_FEED();
     }
 
     // BSP_DISPLAY_REPORT(2u);              // 2 = 自检第一屏之后（ack 在这里看）

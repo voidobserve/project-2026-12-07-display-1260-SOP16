@@ -13,10 +13,6 @@
 #include "user_config.h"
 #include <intrins.h>
 
-#if USER_DEBUG_LOG_ENABLE
-#include <stdio.h>
-#endif
-
 #define DISPLAY_CMD_CONTROL    0x48u
 #define DISPLAY_CMD_DIGIT1     0x68u
 #define DISPLAY_CMD_DIGIT_STEP 0x02u

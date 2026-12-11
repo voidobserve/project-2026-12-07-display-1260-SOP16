@@ -10,8 +10,22 @@
 
 /* 调试打印：0 = 关闭（正式版）；1 = printf 走调试口 UART0（P27，只发不收）
  * 注意：USER_DEBUG_LOG_ENABLE=1 时 P27 归调试串口，**绿灯功能被屏蔽**（bsp_pin 里处理）；
- *       485 通信走 UART1（P12/P13/P11），两个口互不干扰 */
+ *       485 通信走 UART1（P12/P13/P11），两个口互不干扰
+ *
+ * 打印一律写 LOG(...)，不要直接写 printf，调用点就不用再套 #if：
+ *   1 → LOG(...) 就是 printf(...)
+ *   0 → LOG(...) 走空实现，参数照样求值但什么都不打印
+ * 为什么不是 "#define LOG(...) printf(__VA_ARGS__)"：Keil C51 不支持可变参数宏，
+ * 只能用真正带 "..." 的函数来吃掉这些参数 */
 #define USER_DEBUG_LOG_ENABLE      1
+
+#if USER_DEBUG_LOG_ENABLE
+#include <stdio.h>
+#define LOG                        printf
+#else
+void log_off(const char *format, ...); // 空实现，定义在 bsp_uart0.c（关闭时才编进去）
+#define LOG                        log_off
+#endif
 
 // 串口：485 走 UART1（P12/P13/P11），调试打印走 UART0（P27）
 #define UART_BAUD_RATE             9600u   // 485 波特率（与探头一致）
@@ -102,7 +116,8 @@
  * 2026-12-11 排查"屏全黑"时临时放慢到 40（≈46 kHz）：如果芯片只是被快时钟/长线拖到收不了，
  * 慢下来能救；一帧约 0.44 ms，仍远小于 9600 一个字节的 1.04 ms，不影响串口 */
 // #define DISPLAY_DELAY_LOOPS        40u
-#define DISPLAY_DELAY_LOOPS        20u
+// #define DISPLAY_DELAY_LOOPS        20u
+#define DISPLAY_DELAY_LOOPS        12u
 /* 数码管自检：1 = 开机只跑显示图案（全亮/逐位/逐段/1234/25.3/全灭 循环），0 = 正常固件。
  * 判"屏不亮"时临时改 1：先看开机蜂鸣（1 声 = AIP650 有 ACK，3 声 = 没有），再看图案。 */
 #define DISPLAY_SELFTEST           1u

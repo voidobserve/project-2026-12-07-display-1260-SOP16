@@ -61,15 +61,16 @@ static void bsp_uart1_wait_idle(void)
 }
 
 /**
- * @brief  UART1 初始化（P12=TX、P13=RX，485 方向脚 P11）
+ * @brief  UART1 初始化（P13=RX，485 方向脚 P11）
+ * @note   **这里不路由 P12**：上电初始化时 P03 还是 0（3.3V_SW 没电），若此时把 P12 交给
+ *         uart1_tx（空闲为高），会经 SP3485 的 DI 倒灌进断电的 3.3V_SW。
+ *         P12 的复用由 bsp_uart1_send() 在每次发送前自己 tx_route()
  */
 void bsp_uart1_init(void)
 {
     uint16 divider;
 
     divider = (uint16)((SYSCLK - UART_BAUD_RATE) / UART_BAUD_RATE);
-
-    bsp_uart1_tx_route();
 
     // P13：输入 + 复用为 UART1_RX（接 SP3485 RO）
     P1_MD0 &= (uint8)~GPIO_P13_MODE_SEL(0x3);
@@ -79,6 +80,7 @@ void bsp_uart1_init(void)
     UART1_BAUD1 = (uint8)((divider >> 8) & 0xFFu);
     UART1_BAUD0 = (uint8)(divider & 0xFFu);
     UART1_CON0 = UART_STOP_BIT(0x0) | UART_RX_IRQ_EN(0x1) | UART_EN(0x1);
+    CLK_CON3 |= CLK_UART1_EN(0x1); // 模块时钟（bsp_uart1_deinit 里会关掉）
 
     bsp_ring_init(&uart1_rx_ring, uart1_rx_buffer, BSP_UART_RX_BUFFER_SIZE);
     bsp_uart1_flush_rx(); // 清掉复位前残留/上电噪声
@@ -86,6 +88,24 @@ void bsp_uart1_init(void)
 
     __EnableIRQ(UART1_IRQn);
 }
+
+#if POWER_LOW_POWER_EN
+/**
+ * @brief  进低功耗前去初始化：关中断、关 UART 与模块时钟，P11/P12 回安全态
+ * @note   P12 必须先写锁存器再交回 FOUT，否则引脚还由 uart1_tx 的空闲高电平驱动，
+ *         会经 SP3485 的 DI 倒灌进已断电的 3.3V_SW（见坑 34）
+ */
+void bsp_uart1_deinit(void)
+{
+    __DisableIRQ(UART1_IRQn);
+    UART1_CON0 = 0x00u;                    // 关 UART（UART_EN=0）
+    CLK_CON3 &= (uint8)~CLK_UART1_EN(0x1); // 关 UART1 模块时钟
+
+    PIN_485_TX = 0;
+    FOUT_S12 = GPIO_FOUT_AF_FUNC;
+    bsp_pin_485_direction(BSP_485_DIR_RX);
+}
+#endif // POWER_LOW_POWER_EN
 
 /**
  * @brief  发一个字节（485 的唯一字节出口）

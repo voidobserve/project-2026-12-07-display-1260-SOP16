@@ -7,12 +7,12 @@
  */
 
 #include "include.h"
-#include <stdio.h>
 
 #include "user_config.h"
 #include "component/bsp/bsp_pin.h"
 #include "component/bsp/bsp_tick.h"
 #include "component/bsp/bsp_uart0.h"
+#include "component/bsp/bsp_uart1.h"
 #include "component/bsp/bsp_adc.h"
 #include "component/bsp/bsp_key.h"
 #include "component/bsp/bsp_buzzer.h"
@@ -27,7 +27,9 @@ static receiver_t probe_receiver;
 static uint8 xdata probe_frame[RECEIVER_FRAME_MAX];
 
 /**
- * @brief  上电基础初始化（只到"能跑节拍和按键"为止，外设等开机再开）
+ * @brief  上电基础初始化：时钟/引脚/节拍/按键/蜂鸣器 + 两个串口 + ADC（一次做完）
+ * @note   睡眠醒来不走这里，由 app_power 的 power_wake_restore() 把外设补一遍；
+ *         每次长按开机只做"P03 上电 + 显示重新初始化 + 电池 + 蜂鸣"，见 app_power_on_enter()
  */
 static void system_bring_up(void)
 {
@@ -36,9 +38,14 @@ static void system_bring_up(void)
     bsp_tick_init();
     bsp_key_init();
     bsp_buzzer_init();
-    bsp_uart0_init();
 
-    receiver_init(&probe_receiver, RECEIVER_PORT_UART0, probe_frame);
+#if USER_DEBUG_LOG_ENABLE
+    bsp_uart0_init(); // 调试口（UART0/P27）：上电一次就够，睡眠醒来再补一次
+#endif
+    bsp_uart1_init(); // 485（UART1/P13 复用；P12 到发送时才路由，避免倒灌）
+    bsp_adc_init();   // P00 电池采样：内部用 SDK delay_ms，不依赖 tick/中断
+
+    receiver_init(&probe_receiver, probe_frame);
     app_master_init();
     app_battery_init();
 
@@ -56,10 +63,9 @@ static void board_service_once(void)
     receiver_poll(&probe_receiver);
     if (receiver_take_frame(&probe_receiver, probe_frame, &frame_length) != 0u) {
         app_master_handle_frame(probe_frame, frame_length);
-#if USER_DEBUG_LOG_ENABLE
-        printf("[FRM] v=%u t=%d c=%u lv=%u\r\n", (uint8)app_master_is_valid(), (int)app_master_temperature_x10(),
-               (unsigned)app_master_conductivity_x10(), (uint8)app_master_level());
-#endif
+        LOG("[FRM] v=%u t=%d c=%u lv=%u\r\n", (uint8)app_master_is_valid(),
+            (int)app_master_temperature_x10(), (unsigned)app_master_conductivity_x10(),
+            (uint8)app_master_level());
     }
 
     app_master_task();
@@ -74,7 +80,7 @@ static void board_service_once(void)
     app_display_task(key_events);
 }
 
-#if DEBUG_UART_TX_TEST
+#if DEBUG_UART_TX_TEST && USER_DEBUG_LOG_ENABLE
 /**
  * @brief  调试串口发送自检：只在 P27/UART0 上循环打印（不返回）
  * @note   开机直接进这里，不进开关机流程；正式固件把 DEBUG_UART_TX_TEST 设 0
@@ -83,7 +89,8 @@ static void debug_uart_tx_test_loop(void)
 {
     while (1) {
         SYS_WDT_FEED();
-        printf("uart0 P27 test\n");
+        // LOG("uart0 P27 test\n");
+        printf("uart0 test\n");
     }
 }
 #endif
@@ -95,7 +102,7 @@ void main(void)
 {
     system_bring_up();
 
-#if DEBUG_UART_TX_TEST
+#if DEBUG_UART_TX_TEST && USER_DEBUG_LOG_ENABLE
     debug_uart_tx_test_loop(); // 自检模式：只跑调试串口发送
 #endif
 
@@ -112,14 +119,12 @@ void main(void)
         // 开机：上电 + 外设初始化，然后进入轮询显示
         app_power_on_enter();
 
-        receiver_init(&probe_receiver, RECEIVER_PORT_UART0, probe_frame);
+        receiver_init(&probe_receiver, probe_frame);
         app_master_start();
         app_display_init();
         bsp_buzzer_chirp(1u); // 开机短鸣一声
 
-#if USER_DEBUG_LOG_ENABLE
-        printf("\r\n[BOOT] disp fw %d.%d\r\n", (int)FIRMWARE_VERSION_MAJOR, (int)FIRMWARE_VERSION_MINOR);
-#endif
+        LOG("\r\n[BOOT] disp fw %d.%d\r\n", (int)FIRMWARE_VERSION_MAJOR, (int)FIRMWARE_VERSION_MINOR);
 
         while (app_power_is_on() != 0u) {
             // 如果没有关机，则继续轮询显示

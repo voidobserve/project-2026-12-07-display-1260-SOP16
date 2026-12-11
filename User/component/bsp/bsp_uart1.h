@@ -13,6 +13,9 @@
 #include "user_config.h"
 
 void  bsp_uart1_init(void);
+#if POWER_LOW_POWER_EN
+void  bsp_uart1_deinit(void);           // 进低功耗前：关 UART/中断/模块时钟，P11/P12 回安全态
+#endif
 void  bsp_uart1_send_byte(uint8 value); // 等空闲 → 写 DATA（唯一出口；不碰 DE）
 uint8 bsp_uart1_get_byte(uint8 *value);
 void  bsp_uart1_send(const uint8 *payload, uint8 length);

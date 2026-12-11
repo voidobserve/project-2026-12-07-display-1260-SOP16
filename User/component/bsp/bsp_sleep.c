@@ -14,6 +14,8 @@
 #include "bsp_sleep.h"
 #include "bsp_pin.h"
 #include "bsp_tick.h"
+#include "bsp_uart0.h"
+#include "bsp_uart1.h"
 #include "user_config.h"
 
 #if POWER_LOW_POWER_EN
@@ -144,6 +146,13 @@ static void sleep_wdt_enable(void)
 void bsp_sleep_enter(void)
 {
     SYS_WDT_FEED();
+
+    /* 省电：sleep_in() 只切系统时钟（RC64K），不动 CLK_CON3，UART 模块时钟在睡眠里
+     * 还开着、白耗几个 µA；睡前主动关掉。醒来由 power_wake_restore() 重新 init */
+#if USER_DEBUG_LOG_ENABLE
+    bsp_uart0_deinit();
+#endif
+    bsp_uart1_deinit();
 
     sleep_io_config();
     sleep_wake_config();          // 里面有一小段延时，必须在 IE_EA=0 之前做
