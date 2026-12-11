@@ -1,13 +1,16 @@
 // encoding UTF-8
 /******************************************************************************
  * 模块：bsp_buzzer
- * 职责：蜂鸣器"滴滴"节奏；有源/无源由 user_config 的 BUZZER_PASSIVE 选择
- * 时序：响 BUZZER_ON_MS → 停 BUZZER_GAP_MS → 响 …，共 count 声
+ * 职责：蜂鸣器"滴滴"节奏，音源可用宏切换
+ *   BUZZER_PASSIVE = 0：有源蜂鸣器，P16 低电平即响
+ *   BUZZER_PASSIVE = 1：无源压电，TMR1 中断翻转 P16 出 2.7 kHz 方波
+ * 节奏：主循环只调 bsp_buzzer_chirp() 开个头，"响/停"的毫秒节拍由 TMR0 的 1 ms
+ *       中断（bsp_buzzer_tick_1ms）推进——主循环被打印/显示卡住也不会把一声拉长
+ * 节电：只在需要时响几十毫秒，其余时间 TMR1 停计数、引脚保持不响电平
  ******************************************************************************/
 
 #include "bsp_buzzer.h"
 #include "bsp_pin.h"
-#include "bsp_tick.h"
 #include "user_config.h"
 
 #define BUZZER_STATE_IDLE   0u
@@ -19,9 +22,9 @@
 #define BUZZER_TMR1_HALF_PERIOD  ((uint16)((SYSCLK / 128u / (BUZZER_TONE_HZ * 2u)) - 1u))
 #endif
 
-static uint8  buzzer_state;
-static uint8  buzzer_remain;
-static uint32 buzzer_deadline;
+static volatile uint8  buzzer_state;
+static volatile uint8  buzzer_remain;    // 还要响几声
+static volatile uint16 buzzer_countdown; // 当前这一声（或间隔）还剩多少毫秒
 
 /**
  * @brief  开始发声
@@ -73,9 +76,12 @@ void TMR1_IRQHandler(void) interrupt TMR1_IRQn
  */
 void bsp_buzzer_init(void)
 {
+    SYS_ENTER_CRITICAL_SECTION();
     buzzer_state = BUZZER_STATE_IDLE;
     buzzer_remain = 0u;
-    buzzer_deadline = 0u;
+    buzzer_countdown = 0u;
+    SYS_EXIT_CRITICAL_SECTION();
+
     buzzer_tone_stop();
 
 #if BUZZER_PASSIVE
@@ -85,7 +91,7 @@ void bsp_buzzer_init(void)
 }
 
 /**
- * @brief  响 count 声"滴滴"（非阻塞）
+ * @brief  响 count 声"滴滴"（立刻返回，节拍由 1 ms 中断推进）
  * @param  count : 声数，0 表示不响
  */
 void bsp_buzzer_chirp(uint8 count)
@@ -94,25 +100,26 @@ void bsp_buzzer_chirp(uint8 count)
         return;
     }
 
+    SYS_ENTER_CRITICAL_SECTION();
     buzzer_remain = count;
     buzzer_state = BUZZER_STATE_ON;
-    buzzer_deadline = bsp_tick_ms() + BUZZER_ON_MS;
+    buzzer_countdown = BUZZER_ON_MS;
+    SYS_EXIT_CRITICAL_SECTION();
+
     buzzer_tone_start();
 }
 
 /**
- * @brief  节奏推进（主循环调用）
+ * @brief  1 ms 节拍（TMR0 中断里调用）：推进"响 / 停"的节奏
+ * @note   只做几十条指令级的活儿：倒计时、到点翻转状态、开/停音源
  */
-void bsp_buzzer_task(void)
+void bsp_buzzer_tick_1ms(void)
 {
-    uint32 now;
-
     if (buzzer_state == BUZZER_STATE_IDLE) {
         return;
     }
-
-    now = bsp_tick_ms();
-    if ((int32)(now - buzzer_deadline) < 0) {
+    if (buzzer_countdown != 0u) {
+        buzzer_countdown--;
         return;
     }
 
@@ -123,7 +130,7 @@ void bsp_buzzer_task(void)
         }
         if (buzzer_remain > 0u) {
             buzzer_state = BUZZER_STATE_GAP;
-            buzzer_deadline = now + BUZZER_GAP_MS;
+            buzzer_countdown = BUZZER_GAP_MS;
         } else {
             buzzer_state = BUZZER_STATE_IDLE;
         }
@@ -132,7 +139,7 @@ void bsp_buzzer_task(void)
 
     // GAP 结束：开始下一声
     buzzer_state = BUZZER_STATE_ON;
-    buzzer_deadline = now + BUZZER_ON_MS;
+    buzzer_countdown = BUZZER_ON_MS;
     buzzer_tone_start();
 }
 

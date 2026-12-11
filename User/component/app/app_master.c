@@ -6,7 +6,6 @@
 
 #include "app_master.h"
 #include "bsp/bsp_tick.h"
-#include "bsp/bsp_uart0.h"
 #include "transmitter/transmitter.h"
 #include "user_config.h"
 
@@ -46,7 +45,6 @@ static void master_clear_cache(void)
 static void master_send_poll(uint32 now)
 {
     master_retry = 0u;
-    bsp_uart0_set_busy(1u);          // 事务开始：调试打印让路
     (void)transmitter_request_read(PROBE_MODBUS_ADDR, PROBE_POLL_REG_START,
                                    PROBE_POLL_REG_COUNT);
     master_deadline = now + PROBE_RESP_TIMEOUT_MS;
@@ -83,7 +81,6 @@ static void master_handle_timeout(uint32 now)
     }
     master_state = MASTER_STATE_POLL_WAIT;
     master_next_poll = now + PROBE_POLL_PERIOD_MS;
-    bsp_uart0_set_busy(0u);         // 事务结束（超时放弃）
 }
 
 /**
@@ -124,7 +121,6 @@ void app_master_stop(void)
     master_state       = MASTER_STATE_IDLE;
     master_retry       = 0u;
     master_error_count = 0u;
-    bsp_uart0_set_busy(0u);
     master_clear_cache();
 }
 
@@ -196,7 +192,6 @@ void app_master_handle_frame(const uint8 *frame, uint8 length)
 
     master_state = MASTER_STATE_POLL_WAIT;
     master_next_poll = bsp_tick_ms() + PROBE_POLL_PERIOD_MS;
-    bsp_uart0_set_busy(0u);         // 事务结束（收到有效应答）
 }
 
 /**

@@ -11,7 +11,10 @@
 #define __BSP_SLEEP_H__
 
 #include "include.h"
+#include "user_config.h"
 
+#if POWER_LOW_POWER_EN
 void bsp_sleep_enter(void);   // 阻塞：配好唤醒源后进 SLEEP，被 P02 唤醒才返回
+#endif
 
 #endif // __BSP_SLEEP_H__

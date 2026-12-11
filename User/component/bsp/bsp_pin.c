@@ -22,19 +22,31 @@ void bsp_pin_init(void)
     P1_MD0 &= (uint8)~GPIO_P11_MODE_SEL(0x3);
     P1_MD0 |= GPIO_P11_MODE_SEL(0x1);
 
+    /* P12 是 485（UART1_TX）的复用脚：关机/睡前必须把 FOUT 交回 GPIO 再输出低。
+     * 只写锁存器是无效的——FOUT_S12 还选着 uart1_tx 时，引脚由 UART 空闲电平（高）
+     * 驱动，会经 SP3485 的 DI 倒灌进已经断电的 3.3V_SW（同一路还带 AIP650） */
+    PIN_485_TX = 0;
+    FOUT_S12 = GPIO_FOUT_AF_FUNC;
+    P1_MD0 &= (uint8)~GPIO_P12_MODE_SEL(0x3);
+    P1_MD0 |= GPIO_P12_MODE_SEL(0x1);
+
     // 按键：输入 + 内部上拉（按下为低）
     P0_MD0 &= (uint8)~GPIO_P02_MODE_SEL(0x3);
     P0_MD0 |= GPIO_P02_MODE_SEL(0x0);
-    P0_PU  |= GPIO_P02_PULL_UP(0x1);
+    P0_PU |= GPIO_P02_PULL_UP(0x1);
 
     P3_MD0 &= (uint8)~GPIO_P30_MODE_SEL(0x3);
     P3_MD0 |= GPIO_P30_MODE_SEL(0x0);
-    P3_PU  |= GPIO_P30_PULL_UP(0x1);
+    P3_PU |= GPIO_P30_PULL_UP(0x1);
 
     // LED：先写灭，再切输出（高=亮）
+#if USER_DEBUG_LOG_ENABLE
+    /* P27 借给调试串口当 UART0_TX 了，不再配置成绿灯（bsp_uart0_init 会把它切成复用输出） */
+#else
     PIN_LED_GREEN = BSP_LED_OFF;
     P2_MD0 &= (uint8)~GPIO_P27_MODE_SEL(0x3);
     P2_MD0 |= GPIO_P27_MODE_SEL(0x1);
+#endif
 
     PIN_LED_RED = BSP_LED_OFF;
     P2_MD0 &= (uint8)~GPIO_P21_MODE_SEL(0x3);
@@ -43,9 +55,7 @@ void bsp_pin_init(void)
     /* AIP650 两线与蜂鸣器：P03 上电前保持输入（高阻），
      * 避免往未上电的 AIP650（板内无串阻）或蜂鸣器回路灌电流；
      * 开机时由 bsp_pin_output_enable() 切成输出 */
-    P1_MD1 &= (uint8)~(GPIO_P14_MODE_SEL(0x3) |
-                       GPIO_P15_MODE_SEL(0x3) |
-                       GPIO_P16_MODE_SEL(0x3));
+    P1_MD1 &= (uint8) ~(GPIO_P14_MODE_SEL(0x3) | GPIO_P15_MODE_SEL(0x3) | GPIO_P16_MODE_SEL(0x3));
 
     // 清掉睡眠唤醒通道映射（睡眠时由 bsp_sleep 重新配置）
     FIN_S10 = 0x0;
@@ -91,6 +101,7 @@ void bsp_pin_power_enable(uint8 enable)
  * @brief  LED 控制
  * @param  led_index : BSP_LED_GREEN（P27）/ BSP_LED_RED（P21）
  * @param  on        : BSP_LED_ON / BSP_LED_OFF
+ * @note   USER_DEBUG_LOG_ENABLE=1 时 P27 借给调试串口，绿灯直接忽略
  */
 void bsp_pin_led_set(uint8 led_index, uint8 on)
 {
@@ -98,7 +109,11 @@ void bsp_pin_led_set(uint8 led_index, uint8 on)
 
     level = (on == BSP_LED_ON) ? 1 : 0;
     if (led_index == BSP_LED_GREEN) {
+#if USER_DEBUG_LOG_ENABLE
+        // P27 是调试串口的 TX，绿灯不可用
+#else
         PIN_LED_GREEN = level;
+#endif
     } else if (led_index == BSP_LED_RED) {
         PIN_LED_RED = level;
     }

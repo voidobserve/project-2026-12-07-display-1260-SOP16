@@ -8,6 +8,7 @@
 #include "bsp_tick.h"
 #include "bsp_irq.h"
 #include "bsp_key.h"
+#include "bsp_buzzer.h"
 #include "user_config.h"
 
 static volatile uint32 system_tick_ms;
@@ -23,6 +24,7 @@ void TMR0_IRQHandler(void) interrupt TMR0_IRQn
         TMR0_CONH |= TMR_PRD_PND(0x1);   // 写 1 清 pending
         system_tick_ms++;
         bsp_key_tick_1ms();              // 按键驱动的 1 ms 扫描节拍
+        bsp_buzzer_tick_1ms();           // 蜂鸣器"响/停"节拍
     }
 
     __IRQnIPnPop(TMR0_IRQn);

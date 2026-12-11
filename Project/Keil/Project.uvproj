@@ -316,7 +316,7 @@
             <Fuzzy>3</Fuzzy>
             <Optimize>8</Optimize>
             <WarningLevel>2</WarningLevel>
-            <SizeSpeed>1</SizeSpeed>
+            <SizeSpeed>0</SizeSpeed>
             <ObjectExtend>1</ObjectExtend>
             <ACallAJmp>0</ACallAJmp>
             <InterruptVectorAddress>12</InterruptVectorAddress>
@@ -324,7 +324,7 @@
               <MiscControls>interval(3)</MiscControls>
               <Define></Define>
               <Undefine></Undefine>
-              <IncludePath>..\..\Libraries\Include;..\..\User;..\..\User\component</IncludePath>
+              <IncludePath>..\..\Libraries\Include;..\..\User;..\..\User\component;..\..\User\component\bsp</IncludePath>
             </VariousControls>
           </C51>
           <Ax51>
@@ -420,6 +420,11 @@
               <FileName>bsp_uart0.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\..\User\component\bsp\bsp_uart0.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_uart1.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\..\User\component\bsp\bsp_uart1.c</FilePath>
             </File>
             <File>
               <FileName>bsp_adc.c</FileName>

@@ -18,35 +18,34 @@
 #include <stdio.h>
 #endif
 
-#define DISPLAY_PAGE_TEMP       0u
-#define DISPLAY_PAGE_COND       1u
-#define DISPLAY_PAGE_COUNT      2u
+#define DISPLAY_PAGE_TEMP  0u
+#define DISPLAY_PAGE_COND  1u
+#define DISPLAY_PAGE_COUNT 2u
 
-#define DISPLAY_CODE_BLANK      0x00u
-#define DISPLAY_CODE_MINUS      0x40u
-#define DISPLAY_CODE_DP         0x80u
+#define DISPLAY_CODE_BLANK 0x00u
+#define DISPLAY_CODE_MINUS 0x40u
+#define DISPLAY_CODE_DP    0x80u
 
 // 字母的 7 段近似码
-#define DISPLAY_CHAR_C          0x39u   // A,D,E,F
-#define DISPLAY_CHAR_E          0x79u   // A,D,E,F,G
-#define DISPLAY_CHAR_F          0x71u   // A,E,F,G
-#define DISPLAY_CHAR_N          0x54u   // C,E,G（小写 n，行业通用写法）
+#define DISPLAY_CHAR_C 0x39u // A,D,E,F
+#define DISPLAY_CHAR_E 0x79u // A,D,E,F,G
+#define DISPLAY_CHAR_F 0x71u // A,E,F,G
+#define DISPLAY_CHAR_N 0x54u // C,E,G（小写 n，行业通用写法）
 
-static const uint8 code display_font_digits[10] = {
-    0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u,
-    0x6Du, 0x7Du, 0x07u, 0x7Fu, 0x6Fu
-};
+// 数字的 7 段近似码
+static const uint8 code display_font_digits[10] = {0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u,
+                                                   0x6Du, 0x7Du, 0x07u, 0x7Fu, 0x6Fu};
 
-static uint8  display_segments[DISPLAY_DIGITS];
-static uint8  display_written[DISPLAY_DIGITS];
-static uint8  display_page;
-static uint8  display_unit_fahrenheit;
-static uint8  display_marker;        // 1 = 正在显示 C/F/EC 标识
+static uint8 display_segments[DISPLAY_DIGITS];
+static uint8 display_written[DISPLAY_DIGITS];
+static uint8 display_page;
+static uint8 display_unit_fahrenheit;
+static uint8 display_marker; // 1 = 正在显示 C/F/EC 标识
 static uint32 display_marker_tick;
 static uint32 display_last_refresh;
 static uint32 display_last_keepalive;
-static uint8  display_force;
-static uint8  display_last_level;
+static uint8 display_force;
+static uint8 display_last_level;
 
 /**
  * @brief  全部清空
@@ -102,12 +101,12 @@ static void display_fill_uint(uint16 value)
  */
 static uint8 display_fill_decimal(int32 value_x10)
 {
-    int32  magnitude;
+    int32 magnitude;
     uint16 integer_part;
-    uint8  negative;
-    uint8  pos;
-    uint8  int_digits;
-    uint8  remain;
+    uint8 negative;
+    uint8 pos;
+    uint8 int_digits;
+    uint8 remain;
 
     negative = (value_x10 < 0L) ? 1u : 0u;
     magnitude = (negative != 0u) ? (-value_x10) : value_x10;
@@ -160,8 +159,7 @@ static uint8 display_compose_temperature(void)
     int32 value_x10;
 
     value_x10 = (int32)app_master_temperature_x10();
-    if ((value_x10 < (int32)DISPLAY_TEMP_MIN_X10) ||
-        (value_x10 > (int32)DISPLAY_TEMP_MAX_X10)) {
+    if ((value_x10 < (int32)DISPLAY_TEMP_MIN_X10) || (value_x10 > (int32)DISPLAY_TEMP_MAX_X10)) {
         return 0u;
     }
 
@@ -268,10 +266,9 @@ static void display_refresh(uint8 force)
 
     bsp_display_show(display_segments);
 #if USER_DEBUG_LOG_ENABLE
-    printf("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n",
-           (uint8)display_page, (uint8)display_unit_fahrenheit,
-           (unsigned)display_segments[0], (unsigned)display_segments[1],
-           (unsigned)display_segments[2], (unsigned)display_segments[3]);
+    printf("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n", (uint8)display_page, (uint8)display_unit_fahrenheit,
+           (unsigned)display_segments[0], (unsigned)display_segments[1], (unsigned)display_segments[2],
+           (unsigned)display_segments[3]);
 #endif
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
         display_written[index] = display_segments[index];
@@ -303,22 +300,22 @@ static void display_update_buzzer(void)
 void app_display_init(void)
 {
     uint32 now;
-    uint8  index;
+    uint8 index;
 
     now = bsp_tick_ms();
 
-    display_page            = DISPLAY_PAGE_TEMP;
+    display_page = DISPLAY_PAGE_TEMP;
     display_unit_fahrenheit = 0u;
-    display_marker          = 1u;
-    display_marker_tick     = now + DISPLAY_MARKER_MS;
-    display_last_refresh    = now;
-    display_last_keepalive  = now;
-    display_force           = 0u;
-    display_last_level      = 0u;
+    display_marker = 1u;
+    display_marker_tick = now + DISPLAY_MARKER_MS;
+    display_last_refresh = now;
+    display_last_keepalive = now;
+    display_force = 0u;
+    display_last_level = 0u;
 
     display_fill_blank();
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
-        display_written[index] = 0xFFu;   // 强制首帧写入
+        display_written[index] = 0xFFu; // 强制首帧写入
     }
 
     display_compose_current();
@@ -353,12 +350,11 @@ void app_display_task(uint8 key_events)
 
 #if BUZZER_TEST_ON_KEY
     if ((key_events & (BSP_KEY_EVENT_POWER_SHORT | BSP_KEY_EVENT_UNIT_SHORT)) != 0u) {
-        bsp_buzzer_chirp(BUZZER_CHIRP_COUNT);   // 台架测试：短按就响
+        bsp_buzzer_chirp(BUZZER_CHIRP_COUNT); // 台架测试：短按就响
     }
 #endif
 
-    if ((display_marker != 0u) &&
-        ((int32)(now - display_marker_tick) >= 0)) {
+    if ((display_marker != 0u) && ((int32)(now - display_marker_tick) >= 0)) {
         display_marker = 0u;
     }
 
@@ -381,10 +377,10 @@ void app_display_task(uint8 key_events)
 }
 
 #if DISPLAY_SELFTEST
-static const uint8 selftest_all_on[DISPLAY_DIGITS]  = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
+static const uint8 selftest_all_on[DISPLAY_DIGITS] = {0xFFu, 0xFFu, 0xFFu, 0xFFu};
 static const uint8 selftest_all_off[DISPLAY_DIGITS] = {0x00u, 0x00u, 0x00u, 0x00u};
-static const uint8 selftest_number[DISPLAY_DIGITS]  = {0x06u, 0x5Bu, 0x4Fu, 0x66u};      // "1234"
-static const uint8 selftest_temp[DISPLAY_DIGITS]    = {0x00u, 0x5Bu, 0x6Du | 0x80u, 0x4Fu}; // "25.3"
+static const uint8 selftest_number[DISPLAY_DIGITS] = {0x06u, 0x5Bu, 0x4Fu, 0x66u};       // "1234"
+static const uint8 selftest_temp[DISPLAY_DIGITS] = {0x00u, 0x5Bu, 0x6Du | 0x80u, 0x4Fu}; // "25.3"
 
 /**
  * @brief  自检等待：每 10 ms 扫一次键并喂狗，长按关机时返回 0
@@ -398,7 +394,6 @@ static uint8 selftest_wait(uint16 delay_ms)
 
     for (elapsed = 0u; elapsed < delay_ms; elapsed = (uint16)(elapsed + KEY_SCAN_PERIOD_MS)) {
         SYS_WDT_FEED();
-        bsp_buzzer_task();
         events = bsp_key_scan();
         app_power_task(events);
         if (app_power_is_on() == 0u) {
@@ -411,15 +406,16 @@ static uint8 selftest_wait(uint16 delay_ms)
 
 /**
  * @brief  一轮自检图案：全亮 -> 逐位 -> 逐段 -> 全灭
- * @param  release_mode 1=第 9 拍释放 DIN，0=推挽拉高（对比两种写法）
+ * @note   第 9 拍固定"释放 DIN"：保持推挽那一版实测点不亮——那一拍是芯片在驱动 DIN，
+ *         两个都驱动会把帧丢掉
  */
-static void selftest_pattern_round(uint8 release_mode)
+static void selftest_pattern_round(void)
 {
     uint8 index;
     uint8 segments[DISPLAY_DIGITS];
 
-    bsp_display_set_ack_mode(release_mode);
     bsp_display_set_brightness(DISPLAY_SELFTEST_BRIGHTNESS);
+    BSP_DISPLAY_REPORT(3u); // 3 = 每轮开始（看流程是否还在跑、帧数是否在涨）
     bsp_display_show(selftest_all_on);
     if (selftest_wait(1600u) == 0u) {
         return;
@@ -465,32 +461,29 @@ static void selftest_pattern_round(uint8 release_mode)
 }
 
 /**
- * @brief  显示自检入口：先用蜂鸣器报 ACK，再交替两种 ACK 写法跑图案
- * @note   1 短鸣 = AIP650 有 ACK；3 短鸣 = 没有 ACK。只跑显示，不碰探头/电池。
+ * @brief  显示自检入口：先打一行状态，再循环跑图案
+ * @note   不自带蜂鸣：ACK 看 `[DSP]` 打印里的 ack 字段，免得每次开机都滴滴。
+ *         只跑显示，不碰探头/电池。
  */
 void app_display_selftest(void)
 {
-    uint8 ack;
-
+    // BSP_DISPLAY_REPORT(1u);              // 1 = 自检第一屏之前
     bsp_display_ack_clear();
-    bsp_display_set_ack_mode(1u);
     bsp_display_set_brightness(DISPLAY_SELFTEST_BRIGHTNESS);
     bsp_display_show(selftest_all_on);
-    ack = bsp_display_ack_ok();
-
-    bsp_buzzer_chirp((ack != 0u) ? 1u : 3u);
-    while (bsp_buzzer_busy() != 0u) {
-        SYS_WDT_FEED();
-        bsp_buzzer_task();
-        bsp_tick_delay_ms(KEY_SCAN_PERIOD_MS);
+    while (1) {
+        SYS_WDT_FEED(); 
     }
 
-    while (app_power_is_on() != 0u) {
-        selftest_pattern_round(1u);
-        if (app_power_is_on() == 0u) {
-            break;
-        }
-        selftest_pattern_round(0u);
-    }
+    // BSP_DISPLAY_REPORT(2u);              // 2 = 自检第一屏之后（ack 在这里看）
+
+    // while (app_power_is_on() != 0u) {
+    //     selftest_pattern_round();
+    // }
+
+    // while (1) {
+    //     SYS_WDT_FEED();
+    //     selftest_pattern_round();
+    // }
 }
 #endif

@@ -1,7 +1,7 @@
 // encoding UTF-8
 /******************************************************************************
  * 模块：bsp_adc
- * 职责：P00 电池电压采样（内部 VCCA 参考，12 位）
+ * 职责：P00 电池电压采样（内部 2.4 V 参考，12 位）
  * 注意：P00 要设成模拟口；读之前先触发，读 DATAH/DATAL 后清 DONE
  ******************************************************************************/
 
@@ -10,9 +10,12 @@
 #include "user_config.h"
 
 /**
- * @brief  ADC 初始化（P00 / 通道 0 / 内部 VCCA 参考）
- * @note   分压源阻抗约 16.7 kΩ（100K∥20K），默认 5 个采样时钟太短，
- *         这里把 ADC 时钟降到 6 MHz、采样时间加到 32 个时钟（约 5.3 µs）
+ * @brief  ADC 初始化（P00 / 通道 0 / 内部 2.4 V 参考）
+ * @note   参考电压用芯片内部的 2.4 V 带隙基准，不用 VCCA：电池落到 6 V 低电量时
+ *         3.3 V 稳压块可能已经跌出稳压区，拿 VCCA 当参考会把"电池掉了多少"
+ *         算成"读数没怎么变"；内部基准只跟带隙有关，跟电池/3.3 V 都无关。
+ *         分压后满量程约 1.5 V（9 V ÷ 6），对 2.4 V 参考还有 0.9 V 余量。
+ *         源阻抗约 16.7 kΩ（100K∥20K），采样时间给到 32 个时钟（3 MHz 下约 10.7 µs）
  */
 void bsp_adc_init(void)
 {
@@ -20,12 +23,15 @@ void bsp_adc_init(void)
     P0_MD0 &= (uint8)~GPIO_P00_MODE_SEL(0x3);
     P0_MD0 |= GPIO_P00_MODE_SEL(0x3);
 
-    ADC_ACON1 &= (uint8)~(ADC_VREF_SEL(0x7) | ADC_EXREF_SEL(0x1));
-    ADC_ACON1 |= (uint8)(ADC_VREF_SEL(0x2) | ADC_TEN_SEL(0x3));
+    /* 参考电压 = 内部 2.4 V：ADC_VREF_SEL 写 0x2，并且必须把 ADCSELINREF 置 1
+     * 内部基准才会建立（写 0x2 却不开 ADCSELINREF 是无效配置）；
+     * 此时 ADCSELEXREF 必须为 0（不开外部 P07 参考） */
+    ADC_ACON1 &= (uint8)~(ADC_VREF_SEL(0x7) | ADC_INREF_SEL(0x1) | ADC_EXREF_SEL(0x1));
+    ADC_ACON1 |= (uint8)(ADC_VREF_SEL(0x2) | ADC_INREF_SEL(0x1) | ADC_TEN_SEL(0x3));
 
     ADC_CFG1 &= (uint8)~ADC_CLK_SET(0x0F);
-    ADC_CFG1 |= ADC_CLK_SET(ADC_CLOCK_DIV);          // ADC 时钟 = 48 MHz / (n+1)
-    ADC_CFG2 = ADC_CHAN0_SMP_TIME(ADC_SAMPLE_CLOCKS);// 通道 0 采样时钟数 = n+1
+    ADC_CFG1 |= ADC_CLK_SET(ADC_CLOCK_DIV);           // ADC 时钟 = 48 MHz / (n+1)
+    ADC_CFG2 = ADC_CHAN0_SMP_TIME(ADC_SAMPLE_CLOCKS); // 通道 0 采样时钟数 = n+1
 
     ADC_ACON0 = (uint8)(ADC_CMP_EN(0x1) | ADC_BIAS_EN(0x1) | ADC_BIAS_SEL(0x1));
 
@@ -33,7 +39,7 @@ void bsp_adc_init(void)
 
     ADC_CFG0 |= (uint8)(ADC_CHAN0_EN(0x1) | ADC_EN(0x1));
 
-    bsp_tick_delay_ms(1u);      // 等 ADC 模拟部分稳定（≥20 us）
+    bsp_tick_delay_ms(1u); // 等 ADC 模拟部分与内部基准稳定（≥20 us）
 }
 
 /**
@@ -46,7 +52,7 @@ uint16 bsp_adc_read_raw(void)
 
     ADC_CFG0 |= (uint8)ADC_CHAN0_TRG(0x1);
     while (!(ADC_STA & ADC_CHAN0_DONE(0x1))) {
-        // 等转换完成
+        // 等转换完成（3 MHz、32 个采样时钟，一次约 15 µs）
     }
     ADC_STA = (uint8)ADC_CHAN0_DONE(0x1);
 

@@ -5,7 +5,7 @@
  ******************************************************************************/
 
 #include "transmitter.h"
-#include "bsp/bsp_uart0.h"
+#include "bsp/bsp_uart1.h"
 #include "common/crc16.h"
 #include "user_config.h"
 
@@ -30,7 +30,7 @@ uint8 transmitter_request_read(uint8 slave, uint16 start_address,
     transmitter_frame[6] = (uint8)(crc_value & 0xFFu);
     transmitter_frame[7] = (uint8)((crc_value >> 8) & 0xFFu);
 
-    bsp_uart0_send(transmitter_frame, 8u);
+    bsp_uart1_send(transmitter_frame, 8u);
     return 8u;
 }
 

@@ -8,16 +8,20 @@
 #ifndef __USER_CONFIG_H__
 #define __USER_CONFIG_H__
 
-/* 调试打印：0 = 关闭（正式版）；1 = printf 走 485（UART0/P12）
- * 注意：485 上还挂着探头，打印内容探头会当坏帧丢弃，但会打断轮询节奏，
- *       只在"拔掉探头、单独看主板"时打开 */
-#define USER_DEBUG_LOG_ENABLE      0
+/* 调试打印：0 = 关闭（正式版）；1 = printf 走调试口 UART0（P27，只发不收）
+ * 注意：USER_DEBUG_LOG_ENABLE=1 时 P27 归调试串口，**绿灯功能被屏蔽**（bsp_pin 里处理）；
+ *       485 通信走 UART1（P12/P13/P11），两个口互不干扰 */
+#define USER_DEBUG_LOG_ENABLE      1
 
-// 串口
-#define UART_BAUD_RATE             9600u
-#define BSP_UART_RX_BUFFER_SIZE    64u     // 必须是 2 的幂
-#define UART_LOG_BUFFER_SIZE       80u     // 调试打印按行缓冲，遇到 \n 整行发（只调试版用）
-#define UART_LOG_BUSY_WAIT_MS      500u    // 等 Modbus 事务结束再打印，最多等这么久
+// 串口：485 走 UART1（P12/P13/P11），调试打印走 UART0（P27）
+#define UART_BAUD_RATE             9600u   // 485 波特率（与探头一致）
+#define DEBUG_UART_BAUD_RATE       9600u   // 调试串口波特率（P27；想打快可改 115200，上位机跟着改）
+#define BSP_UART_RX_BUFFER_SIZE    64u     // 485 接收环形缓冲，必须是 2 的幂
+#define DEBUG_UART_TX_TEST         0u      // 1 = 只跑调试串口自检（P27 上死循环 printf）
+/* 等一个字节发完的最长空转次数：9600 8N1 一字节 = 1.042 ms，48 MHz 下约 5 万个时钟；
+ * 下面那个 while 在 C51 里约 11 个时钟一圈，一个字节就要 ~4600 圈，取 4 倍余量。
+ * 超时只在 UART 真的不动作时才会走完，正常发送是"空闲就立刻返回" */
+#define UART_TX_WAIT_LOOPS         20000u
 
 // 探头（Modbus 从站）
 #define PROBE_MODBUS_ADDR          0x02u
@@ -50,7 +54,7 @@
 
 // 电池检测（9V 经 100K/20K 分压到 P00）
 #define BATTERY_ADC_MAX            4095u
-#define BATTERY_ADC_VREF_MV        3300u
+#define BATTERY_ADC_VREF_MV        2400u   // 内部 2.4 V 基准：跟电池、跟 3.3 V 稳压都不相关
 #define BATTERY_DIVIDER_R_TOP_K    100u
 #define BATTERY_DIVIDER_R_BOTTOM_K 20u
 #define BATTERY_LOW_MV             6000u   // 低于此值红灯亮
@@ -58,13 +62,14 @@
 #define BATTERY_SETTLE_MS          2000u   // 开机后等电源稳定再采
 #define BATTERY_SAMPLE_MS          1000u
 #define BATTERY_FILTER_SHIFT       3u      // 8 次平均
-/* ADC 时钟与采样时间：分压源阻抗约 16.7 kΩ（100K∥20K），默认 5 个采样时钟偏短；
- * 分频 = n+1（0x7 → 48 MHz/8 = 6 MHz），采样时钟 = n+1（0x1F → 32 个 ≈ 5.3 µs） */
-#define ADC_CLOCK_DIV              0x7u
+/* ADC 时钟与采样时间：分压源阻抗约 16.7 kΩ（100K∥20K），默认 5 个采样时钟偏短。
+ * 分频 = n+1，取最大的 0xF → 48 MHz/16 = 3 MHz（手册 ADC 时钟上限 9.6 MHz，取最慢更稳）；
+ * 采样时钟 = n+1（0x1F → 32 个，3 MHz 下约 10.7 µs，对 16.7 kΩ 源足够） */
+#define ADC_CLOCK_DIV              0xFu
 #define ADC_SAMPLE_CLOCKS          0x1Fu
 
 /* 按键（移植通用按键驱动 key_driver：CLICK/LONG/HOLD/UP 事件模型）
- * scan_times × filter_time = 10 ms × 3 = 30 ms 消抖
+ * 消抖 = 10 ms 扫描 × 4 拍 ≈ 40 ms（"变化那一拍" + filter_time 次累加才算稳定）
  * long_time × scan_times = 200 × 10 ms = 2 s 长按
  * hold_time 取 u8 上限，HOLD 事件不用（长按到点只发一次） */
 #define KEY_SCAN_PERIOD_MS         10u
@@ -93,14 +98,14 @@
 #define DISPLAY_REFRESH_MS         200u
 #define DISPLAY_KEEPALIVE_MS       2000u   // 定期重发使能 + 整屏重写（抗干扰自恢复）
 #define DISPLAY_MARKER_MS          1000u   // 切页/切单位先显示 C/F/EC 1 s
-#define DISPLAY_DELAY_LOOPS        12u     // 位延时约 2.5 µs（≈200 kHz 上限以内）
-/* 数码管自检：1 = 开机后只跑显示自检（图案 + 蜂鸣器报 ACK），0 = 正常固件。
- * 上板排查"屏不亮"时临时改 1，烧完看蜂鸣：1 短鸣 = AIP650 有 ACK；
- * 3 短鸣 = 没有 ACK。之后屏幕按 全亮 / 逐位 / 逐段 / 全灭 循环，
- * 每轮切换一次"第 9 拍是否释放 DIN"两种写法，用来排除 ACK 影响。 */
-#define DISPLAY_SELFTEST           0u
-/* 正常模式下开机用蜂鸣器报 AIP650 ACK：1 短鸣 = 有应答，3 短鸣 = 无应答（排查用） */
-#define DISPLAY_ACK_REPORT         0u
+/* AIP650 位延时：一轮约 13 个时钟，12 → 半周期约 3.3 µs（≈150 kHz）；
+ * 2026-12-11 排查"屏全黑"时临时放慢到 40（≈46 kHz）：如果芯片只是被快时钟/长线拖到收不了，
+ * 慢下来能救；一帧约 0.44 ms，仍远小于 9600 一个字节的 1.04 ms，不影响串口 */
+// #define DISPLAY_DELAY_LOOPS        40u
+#define DISPLAY_DELAY_LOOPS        20u
+/* 数码管自检：1 = 开机只跑显示图案（全亮/逐位/逐段/1234/25.3/全灭 循环），0 = 正常固件。
+ * 判"屏不亮"时临时改 1：先看开机蜂鸣（1 声 = AIP650 有 ACK，3 声 = 没有），再看图案。 */
+#define DISPLAY_SELFTEST           1u
 #define DISPLAY_SELFTEST_BRIGHTNESS 0u     // 自检固定 8 级最亮
 #define DISPLAY_TEMP_MIN_X10       (-700)  // 传感器温度量程 -70.0 ℃
 #define DISPLAY_TEMP_MAX_X10       1500    // 传感器温度量程 150.0 ℃
@@ -111,17 +116,21 @@
 #define TEMP_F_SCALE_DEN           5L
 #define TEMP_F_OFFSET              320L
 
-// 低功耗
-#define POWER_LOW_POWER_EN         1u      // 1 = 关机进 SLEEP；0 = 只关外设（调试用）
+/* 低功耗总开关（关机进 SLEEP）：
+ *   1 = 开机：关机后进 SLEEP，长按 K1 唤醒（量产必须为 1，否则关机只是关外设、MCU 仍 48 MHz 跑着）；
+ *   0 = 关闭低功耗：关机只关外设（P03 断电、显示/灯灭），MCU 保持运行、原地轮询按键，
+ *       串口打印/调试器都还活着，方便台架排查。**电池供电时不要用 0** */
+#define POWER_LOW_POWER_EN         0u
 #define POWER_ON_SETTLE_MS         100u    // P03 上电到 AIP650 可写（留足上电复位时间）
 
 // 固件版本
 #define FIRMWARE_VERSION_MAJOR     0u
-#define FIRMWARE_VERSION_MINOR     2u
+#define FIRMWARE_VERSION_MINOR     3u
 
 // 临界区宏
 #define SYS_ENTER_CRITICAL_SECTION()   sys_irq_enter_critical()
 #define SYS_EXIT_CRITICAL_SECTION()    sys_irq_exit_critical()
+#include "bsp_irq.h"
 
 // 喂狗（主循环与阻塞等待里用）
 #define SYS_WDT_FEED()                 (WDT_KEY = WDT_KEY_VAL(0xAA))

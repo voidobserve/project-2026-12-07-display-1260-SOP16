@@ -3,7 +3,8 @@
  * 模块：bsp_display
  * 职责：AIP650 两线驱动（软件模拟时序）
  * 时序：起始 = CLK 高时 DIN 由高变低；停止 = CLK 高时 DIN 由低变高；
- *       数据 MSB 先出，CLK 上升沿锁存，第 9 位（ACK）忽略
+ *       数据 MSB 先出，CLK 上升沿锁存；第 9 拍放开 DIN，芯片把它拉低就是应答
+ * 分层：这一层只负责"把一帧写到芯片"，显示什么由 app_display 决定
  ******************************************************************************/
 
 #include "bsp_display.h"
@@ -12,30 +13,42 @@
 #include "user_config.h"
 #include <intrins.h>
 
-#define DISPLAY_CMD_CONTROL     0x48u
-#define DISPLAY_CMD_DIGIT1      0x68u
-#define DISPLAY_CMD_DIGIT_STEP  0x02u
+#if USER_DEBUG_LOG_ENABLE
+#include <stdio.h>
+#endif
+
+#define DISPLAY_CMD_CONTROL    0x48u
+#define DISPLAY_CMD_DIGIT1     0x68u
+#define DISPLAY_CMD_DIGIT_STEP 0x02u
 
 /* 标准共阴码的位定义（app 层统一用这个约定） */
-#define DISPLAY_BIT_A    0x01u
-#define DISPLAY_BIT_B    0x02u
-#define DISPLAY_BIT_C    0x04u
-#define DISPLAY_BIT_D    0x08u
-#define DISPLAY_BIT_E    0x10u
-#define DISPLAY_BIT_F    0x20u
-#define DISPLAY_BIT_G    0x40u
-#define DISPLAY_BIT_DP   0x80u
+#define DISPLAY_BIT_A  0x01u
+#define DISPLAY_BIT_B  0x02u
+#define DISPLAY_BIT_C  0x04u
+#define DISPLAY_BIT_D  0x08u
+#define DISPLAY_BIT_E  0x10u
+#define DISPLAY_BIT_F  0x20u
+#define DISPLAY_BIT_G  0x40u
+#define DISPLAY_BIT_DP 0x80u
 
 /* 本板实测（自检逐段）数据位 → 段：bit0=A bit1=F bit2=B bit3=G
  * bit4=C bit5=DP bit6=D bit7=E；与数据手册 SG1..SG7 的顺序不同 */
-#define DISPLAY_HW_A     0x01u
-#define DISPLAY_HW_F     0x02u
-#define DISPLAY_HW_B     0x04u
-#define DISPLAY_HW_G     0x08u
-#define DISPLAY_HW_C     0x10u
-#define DISPLAY_HW_DP    0x20u
-#define DISPLAY_HW_D     0x40u
-#define DISPLAY_HW_E     0x80u
+#define DISPLAY_HW_A  0x01u
+#define DISPLAY_HW_F  0x02u
+#define DISPLAY_HW_B  0x04u
+#define DISPLAY_HW_G  0x08u
+#define DISPLAY_HW_C  0x10u
+#define DISPLAY_HW_DP 0x20u
+#define DISPLAY_HW_D  0x40u
+#define DISPLAY_HW_E  0x80u
+
+#if USER_DEBUG_LOG_ENABLE
+static uint16 display_frame_count; // 已经写完的帧数（诊断用）
+#endif
+
+#if DISPLAY_SELFTEST
+static uint8 display_ack_seen; // 1 = 读到过芯片应答
+#endif
 
 /**
  * @brief  标准共阴码 → 本板 AIP650 实际位序
@@ -46,6 +59,7 @@ static uint8 display_map_segments(uint8 seg_code)
 {
     uint8 mapped = 0u;
 
+    // clang-format off
     if ((seg_code & DISPLAY_BIT_A) != 0u)  { mapped |= DISPLAY_HW_A; }
     if ((seg_code & DISPLAY_BIT_F) != 0u)  { mapped |= DISPLAY_HW_F; }
     if ((seg_code & DISPLAY_BIT_B) != 0u)  { mapped |= DISPLAY_HW_B; }
@@ -54,67 +68,50 @@ static uint8 display_map_segments(uint8 seg_code)
     if ((seg_code & DISPLAY_BIT_DP) != 0u) { mapped |= DISPLAY_HW_DP; }
     if ((seg_code & DISPLAY_BIT_D) != 0u)  { mapped |= DISPLAY_HW_D; }
     if ((seg_code & DISPLAY_BIT_E) != 0u)  { mapped |= DISPLAY_HW_E; }
-
+    // clang-format on
     return mapped;
 }
 
 /**
- * @brief  位延时：约 2.5 µs 半周期（≈200 kHz，留足 AIP650 时序余量）
+ * @brief  位延时：约 3 µs 半周期（≈150 kHz，留足 AIP650 时序余量）
  * @note   用 volatile 计数，防止优化器把空循环消掉
  */
 static void display_delay(void)
 {
-    volatile uint8 index;
+    volatile uint8 i;
 
-    for (index = 0u; index < DISPLAY_DELAY_LOOPS; index++) {
+    for (i = 0u; i < DISPLAY_DELAY_LOOPS; i++) {
         _nop_();
     }
 }
 
-#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
-static uint8 display_ack_release = 1u;   // 1 = 第 9 拍释放 DIN（正常写法）
-static uint8 display_ack_seen;           // 1 = 读到过 ACK
-#endif
-
 /**
- * @brief  第 9 个时钟（ACK 槽）：释放 DIN，让从机把 DAT 拉低
- * @note   板内没有串阻，若主控推挽拉高会与从机开漏对拉；自检时可切回
- *         "推挽拉高"的旧写法做对比
+ * @brief  第 9 个时钟（ACK 槽）：放开 DIN，让芯片把它拉低表示应答
+ * @note   必须放开（DIN 切输入）：这一拍是芯片在驱动 DIN，我们保持推挽会把帧丢掉
+ *         （实测：保持推挽那版点不亮，放开这版正常）
  */
 static void display_ack_slot(void)
 {
-    uint8 release;
-
-#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
-    release = display_ack_release;
-#else
-    release = 1u;
-#endif
-
-    if (release != 0u) {
-        P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);   // DIN 切输入（高阻）
-    }
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3); // DIN 切输入（高阻），把线让给芯片
 
     PIN_DISPLAY_CLK = 0;
     display_delay();
     PIN_DISPLAY_CLK = 1;
     display_delay();
 
-#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
-    if ((release != 0u) && (PIN_DISPLAY_DIN == 0u)) {
+#if DISPLAY_SELFTEST
+    if (PIN_DISPLAY_DIN == 0u) {
         display_ack_seen = 1u;
     }
 #endif
 
     PIN_DISPLAY_CLK = 0;
-    if (release != 0u) {
-        PIN_DISPLAY_DIN = 1;                        // 先把锁存器写高
-        P1_MD1 |= GPIO_P15_MODE_SEL(0x1);           // 再切回输出
-    }
+    PIN_DISPLAY_DIN = 1;              // 先把锁存器写高
+    P1_MD1 |= GPIO_P15_MODE_SEL(0x1); // 再切回输出
 }
 
 /**
- * @brief  起始条件
+ * @brief  起始条件：CLK 高时 DIN 由高变低
  */
 static void display_start(void)
 {
@@ -127,7 +124,7 @@ static void display_start(void)
 }
 
 /**
- * @brief  停止条件
+ * @brief  停止条件：CLK 高时 DIN 由低变高
  */
 static void display_stop(void)
 {
@@ -141,8 +138,8 @@ static void display_stop(void)
 }
 
 /**
- * @brief  写一个字节（MSB 先出，第 9 个时钟给 ACK 位，忽略）
- * @param  value 要发送的一个字节
+ * @brief  写一个字节（MSB 先出，CLK 上升沿锁存，最后补第 9 拍）
+ * @param  value 要发的字节
  */
 static void display_write_byte(uint8 value)
 {
@@ -157,19 +154,18 @@ static void display_write_byte(uint8 value)
         value = (uint8)(value << 1);
     }
 
-    /* 第 9 个时钟（ACK 槽） */
     display_ack_slot();
 }
 
 /**
- * @brief  一帧：命令 + 数据
+ * @brief  一帧：起始 + 命令字节 + 数据字节 + 停止
  * @param  command 命令字节（0x48 控制 / 0x68~0x6E 四位）
- * @param  value 数据字节（段码或亮度）
+ * @param  value   数据字节（段码或亮度）
+ * @note   整帧关中断：一帧约 0.4 ms，被 485/UART/TMR0 中断拉长的话芯片会丢帧；
+ *         9600 一个字节 1.04 ms，关 0.4 ms 不会丢串口数据
  */
 static void display_write_frame(uint8 command, uint8 value)
 {
-    /* 一帧约 0.4 ms。主循环里 485/UART/TMR0 中断会插进来拉长 CLK 周期，
-     * 芯片可能因此丢帧；这里整帧关中断，9600 波特率下 0.4 ms 不会丢字节。 */
     sys_irq_enter_critical();
 
     display_start();
@@ -178,6 +174,10 @@ static void display_write_frame(uint8 command, uint8 value)
     display_stop();
 
     sys_irq_exit_critical();
+
+#if USER_DEBUG_LOG_ENABLE
+    display_frame_count++;
+#endif
 }
 
 /**
@@ -222,7 +222,7 @@ void bsp_display_off(void)
 
 /**
  * @brief  刷新 4 位显示
- * @param  segments : 段码数组，[0] = 最左位；bit0=A...bit6=G, bit7=DP
+ * @param  segments : 段码数组，[0] = 最左位；bit0=A…bit6=G, bit7=DP
  */
 void bsp_display_show(const uint8 *segments)
 {
@@ -236,30 +236,57 @@ void bsp_display_show(const uint8 *segments)
     }
 }
 
-#if (DISPLAY_SELFTEST) || (DISPLAY_ACK_REPORT)
+#if DISPLAY_SELFTEST
 /**
- * @brief  自检：设置第 9 拍的写法
- * @param  release_mode 1=释放 DIN（正常写法），0=推挽拉高（旧写法，用于对比）
- */
-void bsp_display_set_ack_mode(uint8 release_mode)
-{
-    display_ack_release = (release_mode != 0u) ? 1u : 0u;
-}
-
-/**
- * @brief  自检：上一帧是否读到 AIP650 的 ACK
- * @return 1=读到 ACK（芯片在应答），0=没有
- */
-uint8 bsp_display_ack_ok(void)
-{
-    return display_ack_seen;
-}
-
-/**
- * @brief  自检：清 ACK 标志
+ * @brief  自检：清 ACK 标志（ack 的当前值由 bsp_display_report 打出来）
  */
 void bsp_display_ack_clear(void)
 {
     display_ack_seen = 0u;
+}
+#endif
+
+#if USER_DEBUG_LOG_ENABLE
+/**
+ * @brief  诊断：打印显示口电平、引脚模式、累计帧数与 ACK
+ * @param  tag 调用点标记（0=开机初始化后，1=自检第一屏前，2=自检第一屏后，3=每轮开始）
+ * @note   判"屏不亮"用：
+ *         - `frames` 不涨 → `bsp_display_show()`/`_init()` 根本没跑（流程没到，或卡在别处）；
+ *         - `md1` 的低 6 位不是 0x15 → P14/P15/P16 没切成输出（bit0/2/4 各为 1 才对）；
+ *         - `frames` 在涨、`p03=1` → 字节确实发出去了，剩下是芯片/接线/电平的问题
+ */
+void bsp_display_report(uint8 tag)
+{
+    uint8 power_level;
+    uint8 mode_value;
+    uint8 din_low;
+    uint8 din_high;
+    uint8 clk_low;
+    uint8 clk_high;
+
+    /* 顺手自测两根线：先拉低读、再拉高读。正常应该是 "01"（拉低读到 0、拉高读到 1）；
+     * 读到 "00" 或 "11" 说明引脚被外部钳住了（对地/对电源短路、或模块一直拉着） */
+    PIN_DISPLAY_DIN = 0;
+    din_low = (PIN_DISPLAY_DIN != 0) ? 1u : 0u;
+    PIN_DISPLAY_DIN = 1;
+    din_high = (PIN_DISPLAY_DIN != 0) ? 1u : 0u;
+    PIN_DISPLAY_CLK = 0;
+    clk_low = (PIN_DISPLAY_CLK != 0) ? 1u : 0u;
+    PIN_DISPLAY_CLK = 1;
+    clk_high = (PIN_DISPLAY_CLK != 0) ? 1u : 0u;
+
+    power_level = (PIN_POWER_EN != 0) ? 1u : 0u;
+    mode_value  = (uint8)P1_MD1;
+
+#if DISPLAY_SELFTEST
+    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u ack=%u din=%u%u clk=%u%u\r\n", (unsigned)tag,
+           (unsigned)power_level, (unsigned)mode_value, (unsigned)display_frame_count,
+           (unsigned)display_ack_seen, (unsigned)din_low, (unsigned)din_high, (unsigned)clk_low,
+           (unsigned)clk_high);
+#else
+    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u din=%u%u clk=%u%u\r\n", (unsigned)tag,
+           (unsigned)power_level, (unsigned)mode_value, (unsigned)display_frame_count,
+           (unsigned)din_low, (unsigned)din_high, (unsigned)clk_low, (unsigned)clk_high);
+#endif
 }
 #endif

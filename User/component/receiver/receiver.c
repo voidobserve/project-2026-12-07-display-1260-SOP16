@@ -7,7 +7,7 @@
  ******************************************************************************/
 
 #include "receiver.h"
-#include "bsp/bsp_uart0.h"
+#include "bsp/bsp_uart1.h"
 #include "bsp/bsp_tick.h"
 #include "common/crc16.h"
 #include "user_config.h"
@@ -45,7 +45,7 @@ void receiver_poll(receiver_t *rx)
     }
 
     while (1) {
-        has_byte = bsp_uart0_get_byte(&received_byte);
+        has_byte = bsp_uart1_get_byte(&received_byte);
         if (has_byte == 0u) {
             break;
         }

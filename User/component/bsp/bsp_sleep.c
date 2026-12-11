@@ -7,12 +7,16 @@
  *   2. 唤醒后 sleep_out 会把 48 MHz / LVD / POR 复原，接着由调用方重初始化
  *      TMR0 与按键，并把 IE_EA 重新打开；
  *   3. P03 保持"输出低"，防止 Q1/Q2 基极浮空把探头/485 电源误打开
+ *   4. 整个模块受 `POWER_LOW_POWER_EN` 控制：为 0 时本文件不产生任何代码，
+ *      误用 bsp_sleep_enter() 会直接编译报错（比链接期才发现好）
  ******************************************************************************/
 
 #include "bsp_sleep.h"
 #include "bsp_pin.h"
 #include "bsp_tick.h"
 #include "user_config.h"
+
+#if POWER_LOW_POWER_EN
 
 // PMU_CON2 里温度传感器/VPTAT_ADC 等位（官方例程按 0x70 整段处理）
 #define PMU_CON2_ANA_BITS      0x70u
@@ -86,11 +90,13 @@ static void sleep_io_config(void)
     P0_MD0 |= GPIO_P03_MODE_SEL(0x1);
     PIN_POWER_EN = BSP_POWER_OFF;
 
-    // 485 的 DI/DE 输出低：芯片断电时不倒灌
+    // 485 的 DI/DE 输出低：芯片断电时不倒灌。P12 必须先把 FOUT 交回 GPIO，
+    // 否则输出源还是 uart1_tx（空闲为高），锁存器写 0 不生效
+    FOUT_S12 = GPIO_FOUT_AF_FUNC;
+    PIN_485_TX = 0;
+    PIN_485_DIR = BSP_485_DIR_RX;
     P1_MD0 &= (uint8)~(GPIO_P11_MODE_SEL(0x3) | GPIO_P12_MODE_SEL(0x3));
     P1_MD0 |= (uint8)(GPIO_P11_MODE_SEL(0x1) | GPIO_P12_MODE_SEL(0x1));
-    PIN_485_DIR = BSP_485_DIR_RX;
-    PIN_485_TX = 0;
 
     // P02 = K1：输入 + 上拉，低电平唤醒
     P0_MD0 &= (uint8)~GPIO_P02_MODE_SEL(0x3);
@@ -155,3 +161,5 @@ void bsp_sleep_enter(void)
     // 唤醒后关掉唤醒通道（下次睡眠前再开），等调用方重新初始化
     LP_WKCON = 0x00u;
 }
+
+#endif // POWER_LOW_POWER_EN

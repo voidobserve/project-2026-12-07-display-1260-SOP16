@@ -26,27 +26,17 @@
 static receiver_t probe_receiver;
 static uint8 xdata probe_frame[RECEIVER_FRAME_MAX];
 
-#if USER_DEBUG_LOG_ENABLE
-/**
- * @brief  printf 重定向（只用于台架调试，485 上会打断探头轮询）
- */
-char putchar(char value)
-{
-    bsp_uart0_log_byte((uint8)value);
-    return value;
-}
-#endif
-
 /**
  * @brief  上电基础初始化（只到"能跑节拍和按键"为止，外设等开机再开）
  */
 static void system_bring_up(void)
 {
-    bsp_pin_init();          // 第一步：P03=0、485 默认收
+    bsp_pin_init(); // 第一步：P03=0、485 默认收
     system_init();
     bsp_tick_init();
     bsp_key_init();
     bsp_buzzer_init();
+    bsp_uart0_init();
 
     receiver_init(&probe_receiver, RECEIVER_PORT_UART0, probe_frame);
     app_master_init();
@@ -67,11 +57,8 @@ static void board_service_once(void)
     if (receiver_take_frame(&probe_receiver, probe_frame, &frame_length) != 0u) {
         app_master_handle_frame(probe_frame, frame_length);
 #if USER_DEBUG_LOG_ENABLE
-        printf("[FRM] v=%u t=%d c=%u lv=%u\r\n",
-               (uint8)app_master_is_valid(),
-               (int)app_master_temperature_x10(),
-               (unsigned)app_master_conductivity_x10(),
-               (uint8)app_master_level());
+        printf("[FRM] v=%u t=%d c=%u lv=%u\r\n", (uint8)app_master_is_valid(), (int)app_master_temperature_x10(),
+               (unsigned)app_master_conductivity_x10(), (uint8)app_master_level());
 #endif
     }
 
@@ -79,14 +66,27 @@ static void board_service_once(void)
     app_battery_task();
 
     key_events = bsp_key_scan();
-    app_power_task(key_events);          // 长按 2 s 会在这里关机
+    app_power_task(key_events); // 长按 2 s 会在这里关机
     if (app_power_is_on() == 0u) {
         return;
     }
 
     app_display_task(key_events);
-    bsp_buzzer_task();
 }
+
+#if DEBUG_UART_TX_TEST
+/**
+ * @brief  调试串口发送自检：只在 P27/UART0 上循环打印（不返回）
+ * @note   开机直接进这里，不进开关机流程；正式固件把 DEBUG_UART_TX_TEST 设 0
+ */
+static void debug_uart_tx_test_loop(void)
+{
+    while (1) {
+        SYS_WDT_FEED();
+        printf("uart0 P27 test\n");
+    }
+}
+#endif
 
 /**
  * @brief  主程序
@@ -94,6 +94,15 @@ static void board_service_once(void)
 void main(void)
 {
     system_bring_up();
+
+#if DEBUG_UART_TX_TEST
+    debug_uart_tx_test_loop(); // 自检模式：只跑调试串口发送
+#endif
+
+#if DISPLAY_SELFTEST 
+    app_display_selftest(); // 自检模式：只跑显示图案
+#endif
+
     app_power_init();
 
     while (1) {
@@ -103,31 +112,21 @@ void main(void)
         // 开机：上电 + 外设初始化，然后进入轮询显示
         app_power_on_enter();
 
-#if DISPLAY_SELFTEST
-        app_display_selftest();      // 自检模式：只跑显示图案，长按关机才返回
-#else
         receiver_init(&probe_receiver, RECEIVER_PORT_UART0, probe_frame);
         app_master_start();
-#if DISPLAY_ACK_REPORT
-        bsp_display_ack_clear();
         app_display_init();
-        bsp_buzzer_chirp((bsp_display_ack_ok() != 0u) ? 1u : 3u);   // 1 声=有 ACK，3 声=无
-#else
-        app_display_init();
-        bsp_buzzer_chirp(1u);        // 开机短鸣一声
-#endif
-#endif
+        bsp_buzzer_chirp(1u); // 开机短鸣一声
 
 #if USER_DEBUG_LOG_ENABLE
-        printf("\r\n[BOOT] disp fw %d.%d\r\n",
-               (int)FIRMWARE_VERSION_MAJOR, (int)FIRMWARE_VERSION_MINOR);
+        printf("\r\n[BOOT] disp fw %d.%d\r\n", (int)FIRMWARE_VERSION_MAJOR, (int)FIRMWARE_VERSION_MINOR);
 #endif
 
         while (app_power_is_on() != 0u) {
+            // 如果没有关机，则继续轮询显示
             SYS_WDT_FEED();
             board_service_once();
         }
 
-        // 关机后回到 off_loop：等松手 -> 进 SLEEP
+        // 关机后回到 off_loop：等松手 ->（POWER_LOW_POWER_EN=1 时）进 SLEEP
     }
 }

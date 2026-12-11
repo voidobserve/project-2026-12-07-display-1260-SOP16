@@ -15,6 +15,7 @@
 #include "bsp/bsp_display.h"
 #include "bsp/bsp_sleep.h"
 #include "bsp/bsp_uart0.h"
+#include "bsp/bsp_uart1.h"
 #include "user_config.h"
 
 #define POWER_STATE_OFF    0u
@@ -23,29 +24,34 @@
 static uint8 power_state;
 
 /**
- * @brief  原始电平连续稳定"没按" stable_ms 才认为松手
+ * @brief  K1 原始电平连续稳定"没按" stable_ms 才认为松手
  * @param  stable_ms 电平需保持松开的毫秒数
  * @return 1 = 已稳定松开，0 = 还按着/时间没到
+ * @note   只看 K1（P02）：P02 才是 SLEEP 唤醒源，键还按着就睡会被立刻叫醒。
+ *         K2（P30）卡住/受潮不能挡住关机——那样关机会变成"断着电满速跑、还在喂狗"，
+ *         电池几天就耗干，且没有任何恢复路径
  */
 static uint8 power_released_stable(uint16 stable_ms)
 {
     uint32 start;
 
-    if (bsp_key_raw_pressed() != 0u) {
+    if (bsp_pin_key_power_raw() != 0u) {
         return 0u;
     }
     start = bsp_tick_ms();
     while ((uint32)(bsp_tick_ms() - start) < stable_ms) {
         SYS_WDT_FEED();
-        if (bsp_key_raw_pressed() != 0u) {
+        if (bsp_pin_key_power_raw() != 0u) {
             return 0u;
         }
     }
     return 1u;
 }
 
+#if POWER_LOW_POWER_EN
 /**
  * @brief  唤醒后恢复引脚/节拍/按键（SLEEP 里改过时钟和 IO）
+ * @note   只有进过 SLEEP 才需要；`POWER_LOW_POWER_EN=0` 时不编译本函数
  */
 static void power_wake_restore(void)
 {
@@ -56,6 +62,7 @@ static void power_wake_restore(void)
     bsp_buzzer_init();
     IE_EA = 1;
 }
+#endif
 
 /**
  * @brief  关机态等长按：拿到 K1 长按返回 1，松手/超时返回 0
@@ -106,13 +113,12 @@ static void power_shutdown(void)
 {
     uint8 guard;
 
-    bsp_buzzer_chirp(1u);
+    bsp_buzzer_chirp(1u);    // 主循环只管开头，响/停由 1 ms 节拍推进
     for (guard = 0u; guard < BUZZER_SHUTDOWN_GUARD; guard++) {
         if (bsp_buzzer_busy() == 0u) {
-            break;
+            break;           // 响完再断电，否则"滴"会被切掉
         }
         SYS_WDT_FEED();
-        bsp_buzzer_task();
         bsp_tick_delay_ms(10u);
     }
 
@@ -162,7 +168,9 @@ void app_power_on_enter(void)
 
     bsp_pin_output_enable();                 // 上电后才把显示/蜂鸣器脚切成输出
     bsp_display_init();
-    bsp_uart0_init();
+    bsp_uart0_init();                        // 调试口（UART0/P27）：先起来才能打印
+    bsp_uart1_init();                        // 485（UART1/P12/P13/P11）
+    BSP_DISPLAY_REPORT(0u);             // 0 = 开机初始化之后（frames 应为 6）
     bsp_adc_init();
 
     app_battery_init();
@@ -185,6 +193,9 @@ void app_power_off_loop(void)
 #if POWER_LOW_POWER_EN
         bsp_sleep_enter();
         power_wake_restore();
+#else
+        /* 低功耗关闭：不进 SLEEP，原地轮询按键（下面是 power_wait_long_press，
+         * 自己会喂狗、扫键、超时返回），串口打印和调试器都保持可用 */
 #endif
 
         if (power_wait_long_press() != 0u) {

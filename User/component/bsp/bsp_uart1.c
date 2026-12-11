@@ -1,0 +1,152 @@
+// encoding UTF-8
+/******************************************************************************
+ * 模块：bsp_uart1
+ * 职责：485 初始化/收发（9600 8N1；P12=TX、P13=RX、P11=DE）
+ * 时序：DE 拉高 -> 1 ms -> 逐字节发 -> 最后一个字节发完 -> 1 ms -> DE 拉低
+ * 注意：逐字节发送只有 bsp_uart1_send_byte() 一处实现
+ *       调试打印是另一个口（UART0/P27），所以这里不需要"给打印让路"
+ ******************************************************************************/
+
+#include "bsp_uart1.h"
+#include "bsp_ring.h"
+#include "bsp_pin.h"
+#include "bsp_tick.h"
+
+#include "user_config.h"
+
+static uint8 xdata uart1_rx_buffer[BSP_UART_RX_BUFFER_SIZE];
+static bsp_ring_t uart1_rx_ring;
+
+/**
+ * @brief  UART1 接收中断：只把字节搬进环形缓冲
+ */
+void UART1_IRQHandler(void) interrupt UART1_IRQn
+{
+    uint8 received_byte;
+
+    __IRQnIPnPush(UART1_IRQn);
+
+    if (UART1_STA & UART_RX_DONE(0x1)) {
+        received_byte = UART1_DATA;
+        BSP_RING_PUT_FROM_ISR(&uart1_rx_ring, received_byte);
+    }
+
+    __IRQnIPnPop(UART1_IRQn);
+}
+
+/**
+ * @brief  每次发送前确认 P12 的 UART1_TX 输出（模式 0x1 + FOUT=uart1_tx）
+ * @note   实测：复用只设一次时会被后续的 P1_MD0/端口写入覆盖，导致引脚只剩 GPIO 驱动、
+ *         分析仪看不到 UART 波形；每次发送前重新确认一次最稳
+ */
+static void bsp_uart1_tx_route(void)
+{
+    P1_MD0 &= (uint8)~GPIO_P12_MODE_SEL(0x3);
+    P1_MD0 |= GPIO_P12_MODE_SEL(0x1);
+    FOUT_S12 = GPIO_FOUT_UART1_TX;
+}
+
+/**
+ * @brief  等 UART1 发送空闲（带超时，UART 异常时不死等）
+ * @note   UART_TX_DONE：0 = 正在发送，1 = 空闲
+ */
+static void bsp_uart1_wait_idle(void)
+{
+    uint16 guard;
+
+    guard = UART_TX_WAIT_LOOPS;
+    while ((guard != 0u) && ((UART1_STA & UART_TX_DONE(0x1)) == 0u)) {
+        guard--;
+    }
+}
+
+/**
+ * @brief  UART1 初始化（P12=TX、P13=RX，485 方向脚 P11）
+ */
+void bsp_uart1_init(void)
+{
+    uint16 divider;
+
+    divider = (uint16)((SYSCLK - UART_BAUD_RATE) / UART_BAUD_RATE);
+
+    bsp_uart1_tx_route();
+
+    // P13：输入 + 复用为 UART1_RX（接 SP3485 RO）
+    P1_MD0 &= (uint8)~GPIO_P13_MODE_SEL(0x3);
+    P1_MD0 |= GPIO_P13_MODE_SEL(0x0);
+    FIN_S8 = GPIO_FIN_SEL_P13;
+
+    UART1_BAUD1 = (uint8)((divider >> 8) & 0xFFu);
+    UART1_BAUD0 = (uint8)(divider & 0xFFu);
+    UART1_CON0 = UART_STOP_BIT(0x0) | UART_RX_IRQ_EN(0x1) | UART_EN(0x1);
+
+    bsp_ring_init(&uart1_rx_ring, uart1_rx_buffer, BSP_UART_RX_BUFFER_SIZE);
+    bsp_uart1_flush_rx(); // 清掉复位前残留/上电噪声
+    bsp_pin_485_direction(BSP_485_DIR_RX);
+
+    __EnableIRQ(UART1_IRQn);
+}
+
+/**
+ * @brief  发一个字节（485 的唯一字节出口）
+ * @param  value 要发的字节
+ * @note   先等空闲再写：UART1_DATA 只有一级，字节还在发的时候再写会覆盖上一个字节；
+ *         等待带 UART_TX_WAIT_LOOPS 超时，UART 异常时不死等。本函数不碰 DE
+ */
+void bsp_uart1_send_byte(uint8 value)
+{
+    bsp_uart1_wait_idle();
+    UART1_DATA = value;
+}
+
+/**
+ * @brief  从接收环形缓冲取一个字节
+ * @param  value 输出：取出的字节
+ * @return 1=取到，0=无数据
+ */
+uint8 bsp_uart1_get_byte(uint8 *value)
+{
+    return bsp_ring_get(&uart1_rx_ring, value);
+}
+
+/**
+ * @brief  丢弃接收缓冲里的所有字节
+ * @note   485 收发器会把自己发的字节回显到 RX，发送前后各清一次，
+ *         免得这些字节混进探头的应答帧
+ */
+void bsp_uart1_flush_rx(void)
+{
+    uint8 dummy;
+    uint8 guard;
+
+    for (guard = 0u; guard < BSP_UART_RX_BUFFER_SIZE; guard++) {
+        if (bsp_ring_get(&uart1_rx_ring, &dummy) == 0u) {
+            break;
+        }
+    }
+}
+
+/**
+ * @brief  向 485 总线发一帧（Modbus 请求）
+ * @param  payload 待发数据
+ * @param  length 字节数
+ * @note   整帧只开关一次 DE；逐字节交给 bsp_uart1_send_byte()；
+ *         发完清一次接收缓冲，别让回显和探头应答拼成一条长帧
+ */
+void bsp_uart1_send(const uint8 *payload, uint8 length)
+{
+    uint8 index;
+
+    bsp_uart1_tx_route(); // 发送前确认 P12 还是 uart1_tx 输出
+    bsp_pin_485_direction(BSP_485_DIR_TX);
+    bsp_tick_delay_ms(1u);
+
+    for (index = 0u; index < length; index++) {
+        bsp_uart1_send_byte(payload[index]);
+    }
+
+    bsp_uart1_wait_idle(); // 最后一个字节发完再放 DE（1 ms 延时不足一个字节 1.04 ms）
+    bsp_tick_delay_ms(1u);
+    bsp_pin_485_direction(BSP_485_DIR_RX);
+    bsp_uart1_flush_rx();
+}
