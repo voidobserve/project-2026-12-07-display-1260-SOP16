@@ -42,6 +42,7 @@ static uint32 display_last_refresh;
 static uint32 display_last_keepalive;
 static uint8 display_force;
 static uint8 display_last_level;
+static uint32 display_last_water_beep; // 上一次"有水"提示音的时刻（重复提醒用）
 
 /**
  * @brief  全部清空
@@ -91,9 +92,10 @@ static void display_fill_uint(uint16 value)
 }
 
 /**
- * @brief  有符号一位小数右对齐显示（如 25.3 / -5.3 / 302.0）
+ * @brief  有符号一位小数，数字靠右对齐
  * @param  value_x10 ×10 单位的数值（可负）
  * @return 1 = 放得下，0 = 超出 4 位
+ * @note   负数时负号固定第 1 位、数字靠右：-12.0 → "-12.0"，-1.2 → "- 1.2"（第 2 位空）
  */
 static uint8 display_fill_decimal(int32 value_x10)
 {
@@ -140,8 +142,7 @@ static uint8 display_fill_decimal(int32 value_x10)
     }
 
     if (negative != 0u) {
-        pos--;
-        display_segments[pos] = DISPLAY_CODE_MINUS;
+        display_segments[0] = DISPLAY_CODE_MINUS; // 负号固定最高位，数字仍在右侧对齐
     }
     return 1u;
 }
@@ -261,31 +262,47 @@ static void display_refresh(uint8 force)
     }
 
     bsp_display_show(display_segments);
+#if USER_DEBUG_LOG_ENABLE
     LOG("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n", (uint8)display_page, (uint8)display_unit_fahrenheit,
         (unsigned)display_segments[0], (unsigned)display_segments[1], (unsigned)display_segments[2],
         (unsigned)display_segments[3]);
+#endif
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
         display_written[index] = display_segments[index];
     }
 }
 
 /**
- * @brief  入水（液位 0→1）时"滴滴"两声
+ * @brief  水位提示音：有水每 BUZZER_WATER_REPEAT_MS 响两声；没水立即闭嘴（关机那一声由 power_shutdown() 发）
  */
 static void display_update_buzzer(void)
 {
     uint8 level;
+    uint32 now;
 
-    if (app_master_is_valid() == 0u) {
-        display_last_level = 0u;
+    // 数据无效/离线按"没水"处理：不能确认有水就不该一直响
+    level = 0u;
+    if (app_master_is_valid() != 0u) {
+        level = app_master_level();
+    }
+    if (level == 0u) {
+        if (display_last_level != 0u) {
+            bsp_buzzer_stop(); // 水没了：立即闭嘴，不等这一轮响完
+            display_last_level = 0u;
+        }
         return;
     }
-
-    level = app_master_level();
-    if ((level != 0u) && (display_last_level == 0u)) {
-        bsp_buzzer_chirp(BUZZER_CHIRP_COUNT);
+    now = bsp_tick_ms();
+    if (display_last_level == 0u) {
+        bsp_buzzer_chirp(BUZZER_CHIRP_COUNT); // 刚入水：立刻"滴滴"两声
+        display_last_level = 1u;
+        display_last_water_beep = now;
+        return;
     }
-    display_last_level = level;
+    if ((uint32)(now - display_last_water_beep) >= BUZZER_WATER_REPEAT_MS) {
+        display_last_water_beep = now;
+        bsp_buzzer_chirp(BUZZER_CHIRP_COUNT); // 还在水里：隔一段时间再提醒
+    }
 }
 
 /**
@@ -467,7 +484,6 @@ static void selftest_pattern_round(void)
  */
 void app_display_selftest(void)
 {
-    LOG("app_display_selftest()\n");
     bsp_display_ack_clear();
     bsp_display_set_brightness(DISPLAY_SELFTEST_BRIGHTNESS);
     bsp_display_show(selftest_all_on);

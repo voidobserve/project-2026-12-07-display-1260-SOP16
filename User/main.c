@@ -63,8 +63,10 @@ static void board_service_once(void)
     receiver_poll(&probe_receiver);
     if (receiver_take_frame(&probe_receiver, probe_frame, &frame_length) != 0u) {
         app_master_handle_frame(probe_frame, frame_length);
+#if USER_DEBUG_LOG_ENABLE
         LOG("[FRM] v=%u t=%d c=%u lv=%u\r\n", (uint8)app_master_is_valid(), (int)app_master_temperature_x10(),
             (unsigned)app_master_conductivity_x10(), (uint8)app_master_level());
+#endif
     }
 
     app_master_task();
@@ -157,7 +159,9 @@ void main(void)
         app_display_init();
         bsp_buzzer_chirp(1u); // 开机短鸣一声
 
+#if USER_DEBUG_LOG_ENABLE
         LOG("\r\n[BOOT] disp fw %d.%d\r\n", (int)FIRMWARE_VERSION_MAJOR, (int)FIRMWARE_VERSION_MINOR);
+#endif
 
         while (app_power_is_on() != 0u) {
             // 如果没有关机，则继续轮询显示

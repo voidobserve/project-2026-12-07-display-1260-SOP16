@@ -4,8 +4,9 @@
  * 职责：调试打印串口（UART0，只发不收；TX 复用为 P27）——整体受 USER_DEBUG_LOG_ENABLE 控制
  * 说明：引脚做法与 SDK 的 debug_init() 一样——引脚设成输出(0x1) + FOUT 选 uart0_tx
  *       **P27 的模式位在 P2_MD1 的 bit7:6**（P2_MD0 的 bit7:6 是 P23）
- * 注意：USER_DEBUG_LOG_ENABLE=0 时本文件只留一个 log_off()：UART0 完全不初始化、
- *       不占 P27，P27 归绿灯（bsp_pin 里按开关决定配不配 LED）
+ * 注意：USER_DEBUG_LOG_ENABLE=0 时本文件整段不参与编译：UART0 不初始化、不占 P27，
+ *       P27 归绿灯（bsp_pin 里按开关决定配不配 LED）；此时 LOG(...) 也没有定义，
+ *       调用点必须自己用 #if USER_DEBUG_LOG_ENABLE 包起来（见 user_config.h）
  ******************************************************************************/
 
 #include "bsp_uart0.h"
@@ -75,19 +76,6 @@ char putchar(char c)
 {
     bsp_uart0_send_byte((uint8)c);
     return c;
-}
-
-#else // !USER_DEBUG_LOG_ENABLE
-
-/**
- * @brief  关闭打印时 LOG(...) 的空实现：吃掉参数，什么都不做
- * @param  format 格式化字符串（不使用）
- * @note   C51 不支持可变参数宏，关闭打印只能靠这个真函数占位；
- *         它内部不调用任何库函数，所以 printf 库不会被链进来
- */
-void log_off(const char *format, ...)
-{
-    (void)format;
 }
 
 #endif // USER_DEBUG_LOG_ENABLE

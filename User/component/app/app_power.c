@@ -25,40 +25,19 @@ static uint8 power_state;
 
 static void power_update_leds(void);
 
-/**
- * @brief  K1 原始电平连续稳定"没按" stable_ms 才认为松手
- * @param  stable_ms 电平需保持松开的毫秒数
- * @return 1 = 已稳定松开，0 = 还按着/时间没到
- * @note   只看 K1（P02）：P02 才是 SLEEP 唤醒源，键还按着就睡会被立刻叫醒。
- *         K2（P30）卡住/受潮不能挡住关机——那样关机会变成"断着电满速跑、还在喂狗"，
- *         电池几天就耗干，且没有任何恢复路径
- */
-static uint8 power_released_stable(uint16 stable_ms)
-{
-    uint32 start;
-
-    if (bsp_pin_key_power_raw() != 0u) {
-        return 0u;
-    }
-    start = bsp_tick_ms();
-    while ((uint32)(bsp_tick_ms() - start) < stable_ms) {
-        SYS_WDT_FEED();
-        if (bsp_pin_key_power_raw() != 0u) {
-            return 0u;
-        }
-    }
-    return 1u;
-}
-
 #if POWER_LOW_POWER_EN
 /**
  * @brief  唤醒后重新初始化（SLEEP 里改过时钟，且所有 IO 被设成模拟输入）
- * @note   顺序有讲究：`bsp_pin_init()` 先把脚恢复成"关机安全态"（P03=0、P12 低、按键上拉），
- *         再 init 外设——UART 的复用脚（P27/P13）和 ADC 的 P00 都在各自的 init 里配回来；
- *         `bsp_adc_init()` 内部改用 SDK 的 delay_ms，不依赖节拍/中断
+ * @note   第一件事必须是 `system_init()`：它做的是"HRC 使能 + 等稳定、FLASH 时序、
+ *         CLK_CON2 分频、CLK_CON0 选 48 MHz、__LOADER_CHIP_TRIM 重装各模块校准值"。
+ *         `sleep_out()` 只做了其中一部分（`CLK_ACON0` 开 HRC 后**没有等稳定延迟**，
+ *         也没有重装校准值）。少了它，唤醒后 HIRC 频率可能没校准 → **UART 波特率偏**，
+ *         485 请求发出去探头收不对、永远不应答 → 显示一直 NC。
+ *         然后才是引脚/节拍/按键/UART/ADC 的初始化。
  */
 static void power_wake_restore(void)
 {
+    system_init();   // 时钟与校准值重装（与冷启动 system_bring_up() 里那一步一致）
     bsp_pin_init(); // 安全态：P03=0、P11/P12 低、P02/P30 上拉、显示脚回高阻
     bsp_tick_init();
     bsp_key_init();
@@ -112,6 +91,8 @@ static uint8 power_wait_long_press(void)
         if ((uint32)(now - start) >= KEY_WAKE_TIMEOUT_MS) {
             return 0u; // 兜底：驱动异常时不至于一直醒着
         }
+
+        bsp_tick_delay_ms(KEY_SCAN_PERIOD_MS); // 按键扫描周期就是 10 ms，别满速空转
     }
 }
 
@@ -122,12 +103,20 @@ static void power_shutdown(void)
 {
     uint8 guard;
 
+    /* 关机后必须先"松手再长按"才能再开机：这里把按键驱动置成不认键，
+     * 由驱动自己等一次松开（UP/CLICK）后才重新认键。
+     * 下面的等响循环里要持续 bsp_key_scan()——否则这 400 ms 内用户松手/再按
+     * 驱动看不到，press_cnt 与"长按已报"标志不复位，紧接着的长按不产生 LONG 事件
+     * （现场现象：关机后立刻长按没反应，松手再长按才行） */
+    bsp_key_arm(0u);
+
     bsp_buzzer_chirp(1u); // 主循环只管开头，响/停由 1 ms 节拍推进
     for (guard = 0u; guard < BUZZER_SHUTDOWN_GUARD; guard++) {
         if (bsp_buzzer_busy() == 0u) {
             break; // 响完再断电，否则"滴"会被切掉
         }
         SYS_WDT_FEED();
+        (void)bsp_key_scan();
         bsp_tick_delay_ms(10u);
     }
 
@@ -182,7 +171,9 @@ void app_power_on_enter(void)
 
     bsp_pin_output_enable(); // 蜂鸣器脚切输出（显示两线上一步已配好）
     bsp_display_init();      // AIP650 掉电丢状态：每次开机都必须重发
-    BSP_DISPLAY_REPORT(0u);  // 0 = 开机初始化之后（frames 应为 6）
+#if USER_DEBUG_LOG_ENABLE
+    BSP_DISPLAY_REPORT(0u); // 0 = 开机初始化之后（frames 应为 6）
+#endif
 
     app_battery_init();
     app_battery_enable(1u);
@@ -196,12 +187,9 @@ void app_power_on_enter(void)
 void app_power_off_loop(void)
 {
     while (1) {
-        /* 等松手：这里只读 P02 原始电平（不需要扫键），每圈让出 10 ms，
-         * 避免键按住/卡住时 48 MHz 满速空转把电池耗掉 */
-        while (power_released_stable(KEY_RELEASE_SETTLE_MS) == 0u) {
-            SYS_WDT_FEED();
-            bsp_tick_delay_ms(10u);
-        }
+        /* 关机后可能还按着键：power_shutdown() 已经 bsp_key_arm(0) 让按键驱动"等松手"，
+         * 这里不再用原始电平另设一道门——那道门会漏掉"关机提示音期间松手、随即又按"的情况，
+         * 现场表现就是"关机后立刻长按不开机，松手再长按才行" */
 
 #if POWER_LOW_POWER_EN
         bsp_sleep_enter();

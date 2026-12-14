@@ -110,6 +110,21 @@ void bsp_buzzer_chirp(uint8 count)
 }
 
 /**
+ * @brief  立即闭嘴：清掉节奏并停音源（"水没了马上停"用）
+ * @note   和 bsp_buzzer_chirp() 一样只在开头/结尾动一次状态，节拍全在 1 ms 中断里
+ */
+void bsp_buzzer_stop(void)
+{
+    SYS_ENTER_CRITICAL_SECTION();
+    buzzer_state = BUZZER_STATE_IDLE;
+    buzzer_remain = 0u;
+    buzzer_countdown = 0u;
+    SYS_EXIT_CRITICAL_SECTION();
+
+    buzzer_tone_stop();
+}
+
+/**
  * @brief  1 ms 节拍（TMR0 中断里调用）：推进"响 / 停"的节奏
  * @note   只做几十条指令级的活儿：倒计时、到点翻转状态、开/停音源
  */

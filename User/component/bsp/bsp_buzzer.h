@@ -14,6 +14,7 @@
 
 void  bsp_buzzer_init(void);
 void  bsp_buzzer_chirp(uint8 count);    // 响 count 声，立刻返回
+void  bsp_buzzer_stop(void);            // 立即闭嘴（不等这一声/这一轮响完）
 void  bsp_buzzer_tick_1ms(void);        // 1 ms 节拍（TMR0 中断里调用）
 uint8 bsp_buzzer_busy(void);            // 1 = 还在响/还没响完
 

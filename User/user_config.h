@@ -12,19 +12,21 @@
  * 注意：USER_DEBUG_LOG_ENABLE=1 时 P27 归调试串口，**绿灯功能被屏蔽**（bsp_pin 里处理）；
  *       485 通信走 UART1（P12/P13/P11），两个口互不干扰
  *
- * 打印一律写 LOG(...)，不要直接写 printf，调用点就不用再套 #if：
+ * 打印一律写 LOG(...)，**并且整条语句用 #if USER_DEBUG_LOG_ENABLE 包起来**：
  *   1 → LOG(...) 就是 printf(...)
- *   0 → LOG(...) 走空实现，参数照样求值但什么都不打印
- * 为什么不是 "#define LOG(...) printf(__VA_ARGS__)"：Keil C51 不支持可变参数宏，
- * 只能用真正带 "..." 的函数来吃掉这些参数 */
+ *   0 → 整段不参与编译：格式字符串、参数里的取数函数调用都不占代码空间
+ * 为什么不用 "#define LOG(...) printf(__VA_ARGS__)"：Keil C51 不支持可变参数宏，
+ * 空宏也做不到"吃掉任意个参数"，所以只能靠调用点的 #if（漏包会编译报错，见下面） */
 #define USER_DEBUG_LOG_ENABLE      0
 
 #if USER_DEBUG_LOG_ENABLE
 #include <stdio.h>
 #define LOG                        printf
 #else
-void log_off(const char *format, ...); // 空实现，定义在 bsp_uart0.c（关闭时才编进去）
-#define LOG                        log_off
+/* 关闭打印时 LOG **故意不给定义**：所有 LOG(...) 调用点都用 #if USER_DEBUG_LOG_ENABLE 包起来了
+ * （C51 不支持可变参数宏，做不到"调用点自动消失"）。漏包会直接编译报错——这是有意的：
+ * 宁可编译不过，也不要把格式字符串和参数求值的代码编进 16 KB Flash。
+ * 新增打印时照抄现有写法：整条语句（含参数）包在 #if 里面 */
 #endif
 
 // 串口：485 走 UART1（P12/P13/P11），调试打印走 UART0（P27）
@@ -108,6 +110,7 @@ void log_off(const char *format, ...); // 空实现，定义在 bsp_uart0.c（�
 #define BUZZER_ON_MS               80u
 #define BUZZER_GAP_MS              120u
 #define BUZZER_CHIRP_COUNT         2u      // 入水"滴滴"两声
+#define BUZZER_WATER_REPEAT_MS     3000u   // 有水期间每隔 3 s 再"滴滴"两声（每次约 0.28 s）
 #define BUZZER_SHUTDOWN_GUARD      40u     // 关机等响完：最多 40 × 10 ms
 
 // 显示
@@ -148,7 +151,7 @@ void log_off(const char *format, ...); // 空实现，定义在 bsp_uart0.c（�
  *   1 = 开机：关机后进 SLEEP，长按 K1 唤醒（量产必须为 1，否则关机只是关外设、MCU 仍 48 MHz 跑着）；
  *   0 = 关闭低功耗：关机只关外设（P03 断电、显示/灯灭），MCU 保持运行、原地轮询按键，
  *       串口打印/调试器都还活着，方便台架排查。**电池供电时不要用 0** */
-#define POWER_LOW_POWER_EN         0u
+#define POWER_LOW_POWER_EN         1u
 #define POWER_ON_SETTLE_MS         100u    // P03 上电到 AIP650 可写（留足上电复位时间）
 
 // 固件版本
