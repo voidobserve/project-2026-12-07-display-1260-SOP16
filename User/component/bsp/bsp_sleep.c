@@ -84,8 +84,23 @@ static void sleep_io_config(void)
     P3_MD0 = 0xFFu;
     P3_MD1 = 0xFFu;
 
-    // P17 是烧录数据脚，保持上拉
-    P1_PU |= GPIO_P17_PULL_UP(0x1);
+    /* 上拉/下拉/开漏全部关掉：
+     *   显示两线 P14/P15 的内部上拉（bsp_display_pin_init 里开过）、P30 的按键上拉、
+     *   以及各口的 ODN 都要清——模拟输入再挂一个 30 kΩ 上拉，照样会经外部回路漏电。
+     *   只留两个必须的：P17（烧录数据脚）和 P02（唤醒脚，下面单独开） */
+    P0_PU  = 0x00u;
+    P0_PD  = 0x00u;
+    P0_ODN = 0x00u;
+    // P1_PU  = (uint8)GPIO_P17_PULL_UP(0x1);
+    P1_PU = 0x00u;
+    P1_PD  = 0x00u;
+    P1_ODN = 0x00u;
+    P2_PU  = 0x00u;
+    P2_PD  = 0x00u;
+    P2_ODN = 0x00u;
+    P3_PU  = 0x00u;
+    P3_PD  = 0x00u;
+    P3_ODN = 0x00u;
 
     // P03 输出低：电源必须保持关断，且不能被浮空基极误开
     P0_MD0 &= (uint8)~GPIO_P03_MODE_SEL(0x3);
@@ -156,6 +171,13 @@ void bsp_sleep_enter(void)
 
     sleep_io_config();
     sleep_wake_config();          // 里面有一小段延时，必须在 IE_EA=0 之前做
+
+    /* 关模块时钟：sleep_in() 只切系统时钟（RC64K）+ 一键关模拟模块，**不动 CLK_CON3/CLK_CON4**，
+     * TMR0/TMR1/UART0/UART1/ADC 的时钟树在睡眠期间还在跑、白耗电流。
+     * 醒来由 power_wake_restore() 里各自的 init 重新打开 */
+    CLK_CON3 = 0x00u;
+    CLK_CON4 &= (uint8)~CLK_ADC_EN(0x1);
+    ADC_CFG0 &= (uint8)~ADC_EN(0x1);
 
     sleep_wdt_disable();          // 睡眠期间不能让看门狗把系统复位
 

@@ -88,16 +88,11 @@ static void display_delay(void)
  */
 static void display_ack_slot(void)
 {
-#if (DISPLAY_LINES_OPEN_DRAIN)
-    PIN_DISPLAY_DIN = 1; // 开漏：写 1 就是放手（高阻），由上拉拉高，不用改引脚模式
-#else
-    // 数据脚切换为输入模式
-    // P1_PU |= GPIO_P15_PULL_UP(0x01); // 上拉
-    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3); // 输入模式
-#endif
+    // 数据脚切输入（高阻）：这一拍是芯片在驱动 DIN，我们保持推挽会把帧丢掉
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
 
     /* 第 9 拍：CLK 先确保为低，再拉高——保证这一拍一定有一个上升沿
-     * （display_write_byte 现在每拍结束都把 CLK 拉低，这句是兜底，正常不会产生边沿） */
+     * （display_write_byte 每拍结束都把 CLK 拉低，这句是兜底，正常不会产生边沿） */
     PIN_DISPLAY_CLK = 0;
     display_delay();
     PIN_DISPLAY_CLK = 1;
@@ -110,12 +105,7 @@ static void display_ack_slot(void)
 #endif
 
     PIN_DISPLAY_CLK = 0;
-#if (DISPLAY_LINES_OPEN_DRAIN)
-    PIN_DISPLAY_DIN = 1; // 保持放手，下一拍由 display_start/write_byte 自己设电平
-#else
-    // PIN_DISPLAY_DIN = 1;              // 先把锁存器写高
-    P1_MD1 |= GPIO_P15_MODE_SEL(0x1); // 再切回输出
-#endif
+    P1_MD1 |= GPIO_P15_MODE_SEL(0x1); // 切回输出（锁存器里还是第 8 位，stop 会重新写）
 }
 
 /**
@@ -221,22 +211,11 @@ void bsp_display_set_brightness(uint8 brightness)
 /**
  * @brief  显示两线切成输出（P14=CLK、P15=DIN），空闲电平为高
  * @note   只负责引脚方向，**不碰 P03**：AIP650 的电源在 P03 那一路，必须先上电再调本函数。
- *         FOUT 也要交回 GPIO，否则引脚可能还挂在某个复用功能上、锁存器写什么都不生效
+ *         FOUT 也要交回 GPIO，否则引脚可能还挂在某个复用功能上、锁存器写什么都不生效。
+ *         驱动方式固定为推挽（不用开漏、不开内部上拉）
  */
 void bsp_display_pin_init(void)
 {
-    /* 内部上拉常开（推挽模式下也无害）：第 9 拍放开 DIN 之后，线会被拉回**高**，
-     * 只有芯片真的应答才读得到低。没有上拉时线会保持上一拍的电平——而命令字节都以 0 结尾，
-     * 于是"读到低"什么都证明不了（实测抓波形确认过这个假 ACK）。 */
-    // P1_PU |= (uint8)(GPIO_P15_PULL_UP(0x1) | GPIO_P14_PULL_UP(0x1));
-
-#if (DISPLAY_LINES_OPEN_DRAIN)
-    /* 开漏 + 上拉：写 1 时引脚高阻，由上拉拉高（边沿缓、能拉到模块的 VCC） */
-    P1_ODN |= (uint8)(GPIO_P15_ODN_EN(0x1) | GPIO_P14_ODN_EN(0x1));
-#else
-    // P1_ODN &= (uint8) ~(GPIO_P15_ODN_EN(0x1) | GPIO_P14_ODN_EN(0x1));
-#endif
-
     P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
     P1_MD1 |= GPIO_P15_MODE_SEL(0x1);
     FOUT_S15 = GPIO_FOUT_AF_FUNC;

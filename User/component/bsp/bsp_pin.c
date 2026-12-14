@@ -57,8 +57,7 @@ void bsp_pin_init(void)
      * 开机时由 bsp_pin_output_enable() 切成输出 */
     P1_MD1 &= (uint8) ~(GPIO_P14_MODE_SEL(0x3) | GPIO_P15_MODE_SEL(0x3) | GPIO_P16_MODE_SEL(0x3));
 
-    /* 两线的开漏/上拉也一起关掉：30 kΩ 上拉会把 3.3 V 灌进已经断电的 AIP650（同一路 3.3V_SW） */
-    P1_ODN &= (uint8)~(GPIO_P14_ODN_EN(0x1) | GPIO_P15_ODN_EN(0x1));
+    /* P14/P15 的上拉保持关闭：30 kΩ 上拉会把 3.3 V 灌进已经断电的 AIP650（同一路 3.3V_SW） */
     P1_PU &= (uint8)~(GPIO_P14_PULL_UP(0x1) | GPIO_P15_PULL_UP(0x1));
 
 
