@@ -261,9 +261,9 @@ static void display_refresh(uint8 force)
     }
 
     bsp_display_show(display_segments);
-    LOG("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n", (uint8)display_page,
-        (uint8)display_unit_fahrenheit, (unsigned)display_segments[0], (unsigned)display_segments[1],
-        (unsigned)display_segments[2], (unsigned)display_segments[3]);
+    LOG("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n", (uint8)display_page, (uint8)display_unit_fahrenheit,
+        (unsigned)display_segments[0], (unsigned)display_segments[1], (unsigned)display_segments[2],
+        (unsigned)display_segments[3]);
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
         display_written[index] = display_segments[index];
     }
@@ -462,24 +462,13 @@ static void selftest_pattern_round(void)
 void app_display_selftest(void)
 {
     LOG("app_display_selftest()\n");
-    // printf("app_display_selftest()\n");
-    // BSP_DISPLAY_REPORT(1u);              // 1 = 自检第一屏之前
     bsp_display_ack_clear();
     bsp_display_set_brightness(DISPLAY_SELFTEST_BRIGHTNESS);
     bsp_display_show(selftest_all_on);
+
     while (1) {
         SYS_WDT_FEED();
+        bsp_display_show(selftest_all_on);
     }
-
-    // BSP_DISPLAY_REPORT(2u);              // 2 = 自检第一屏之后（ack 在这里看）
-
-    // while (app_power_is_on() != 0u) {
-    //     selftest_pattern_round();
-    // }
-
-    // while (1) {
-    //     SYS_WDT_FEED();
-    //     selftest_pattern_round();
-    // }
 }
 #endif

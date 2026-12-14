@@ -63,9 +63,8 @@ static void board_service_once(void)
     receiver_poll(&probe_receiver);
     if (receiver_take_frame(&probe_receiver, probe_frame, &frame_length) != 0u) {
         app_master_handle_frame(probe_frame, frame_length);
-        LOG("[FRM] v=%u t=%d c=%u lv=%u\r\n", (uint8)app_master_is_valid(),
-            (int)app_master_temperature_x10(), (unsigned)app_master_conductivity_x10(),
-            (uint8)app_master_level());
+        LOG("[FRM] v=%u t=%d c=%u lv=%u\r\n", (uint8)app_master_is_valid(), (int)app_master_temperature_x10(),
+            (unsigned)app_master_conductivity_x10(), (uint8)app_master_level());
     }
 
     app_master_task();
@@ -89,11 +88,35 @@ static void debug_uart_tx_test_loop(void)
 {
     while (1) {
         SYS_WDT_FEED();
-        // LOG("uart0 P27 test\n");
-        printf("uart0 test\n");
+        LOG("uart0 P27 test\n");
     }
 }
 #endif
+
+#if DEBUG_DISPLAY_PIN_TEST
+/**
+ * @brief  显示线通断自测：完全不跑 AIP650 协议，只让 P14/P15 每 500 ms 翻一次（不返回）
+ * @note   万用表在**模块端**量这两根线：应随 500 ms 在 0 / 高 之间跳变。
+ *         不跳 = 排线断/焊点不通；跳了但屏不亮 = 芯片/供电/协议，与线无关
+ */
+static void debug_display_pin_test_loop(void)
+{
+    bsp_pin_power_enable(BSP_POWER_ON);
+    bsp_tick_delay_ms(POWER_ON_SETTLE_MS);
+    bsp_display_pin_init();
+
+    while (1) {
+        SYS_WDT_FEED();
+        PIN_DISPLAY_CLK = 0;
+        PIN_DISPLAY_DIN = 0;
+        bsp_tick_delay_ms(500u);
+        PIN_DISPLAY_CLK = 1;
+        PIN_DISPLAY_DIN = 1;
+        bsp_tick_delay_ms(500u);
+    }
+}
+#endif
+ 
 
 /**
  * @brief  主程序
@@ -106,7 +129,20 @@ void main(void)
     debug_uart_tx_test_loop(); // 自检模式：只跑调试串口发送
 #endif
 
-#if DISPLAY_SELFTEST 
+#if DEBUG_DISPLAY_PIN_TEST
+    debug_display_pin_test_loop(); // 通断自测：只翻 P14/P15 电平
+#endif
+
+#if DISPLAY_SELFTEST
+    /* 显示自检自己把"上电"这段做完（不走 app_power 状态机，避免和开关机流程耦合）：
+     *   ① P03=1 给 AIP650/485/探头供电
+     *   ② 等 100 ms 让 AIP650 完成上电复位
+     *   ③ P14/P15 切成输出（空闲高）
+     *   ④ 写 AIP650（开显示 + 清显存 + 设亮度） */
+    bsp_pin_power_enable(BSP_POWER_ON);
+    bsp_tick_delay_ms(POWER_ON_SETTLE_MS);
+    bsp_display_pin_init();
+    bsp_display_init();
     app_display_selftest(); // 自检模式：只跑显示图案
 #endif
 

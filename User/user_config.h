@@ -115,13 +115,23 @@ void log_off(const char *format, ...); // 空实现，定义在 bsp_uart0.c（�
 /* AIP650 位延时：一轮约 13 个时钟，12 → 半周期约 3.3 µs（≈150 kHz）；
  * 2026-12-11 排查"屏全黑"时临时放慢到 40（≈46 kHz）：如果芯片只是被快时钟/长线拖到收不了，
  * 慢下来能救；一帧约 0.44 ms，仍远小于 9600 一个字节的 1.04 ms，不影响串口 */
-// #define DISPLAY_DELAY_LOOPS        40u
-// #define DISPLAY_DELAY_LOOPS        20u
-#define DISPLAY_DELAY_LOOPS        12u
+/* 位延时：一轮约 13 个时钟。12 → 半周期 3.3 µs（≈150 kHz，**超过芯片手册建议的 100 kHz**）；
+ * 20 → 半周期约 5.5 µs（≈91 kHz，合规）。慢一点更抗干扰，见 AiP650 应用笔记第 ④ 条 */
+#define DISPLAY_DELAY_LOOPS        20u
 /* 数码管自检：1 = 开机只跑显示图案（全亮/逐位/逐段/1234/25.3/全灭 循环），0 = 正常固件。
  * 判"屏不亮"时临时改 1：先看开机蜂鸣（1 声 = AIP650 有 ACK，3 声 = 没有），再看图案。 */
 #define DISPLAY_SELFTEST           1u
 #define DISPLAY_SELFTEST_BRIGHTNESS 0u     // 自检固定 8 级最亮
+/* 显示两线的驱动方式：
+ *   1 = 开漏 + 内部上拉（**推荐**）：边沿由模块自带的上拉 + 我们的内部上拉慢慢拉起来，
+ *       没有推挽那种陡边沿，长排线（板内无串阻）上的过冲/振铃小；两份现成 AIP650 驱动
+ *       也都是开漏 + 上拉；电平还能被拉到模块自己的 VCC（模块 4.5 V 时推挽 3.3 V 很勉强）
+ *   0 = 推挽：边沿陡，只在确认排线很短/加了串阻时才用 */
+#define DISPLAY_LINES_OPEN_DRAIN    0u
+/* 通断自测：1 = 不跑协议，只让 P14/P15 每 500 ms 翻一次电平（死循环，不返回）。
+ * 用万用表在**模块端**量这两根线：应随 500 ms 在 0 / 高 之间跳；
+ * 不跳 = 排线断/焊点不通，与协议无关。正常固件必须设 0 */
+#define DEBUG_DISPLAY_PIN_TEST      0u
 #define DISPLAY_TEMP_MIN_X10       (-700)  // 传感器温度量程 -70.0 ℃
 #define DISPLAY_TEMP_MAX_X10       1500    // 传感器温度量程 150.0 ℃
 #define DISPLAY_COND_DECIMAL_MAX_X10 9999u // < 1000.0 µS/cm 显示一位小数

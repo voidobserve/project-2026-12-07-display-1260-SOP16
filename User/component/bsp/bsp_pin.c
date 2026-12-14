@@ -56,28 +56,27 @@ void bsp_pin_init(void)
      * 避免往未上电的 AIP650（板内无串阻）或蜂鸣器回路灌电流；
      * 开机时由 bsp_pin_output_enable() 切成输出 */
     P1_MD1 &= (uint8) ~(GPIO_P14_MODE_SEL(0x3) | GPIO_P15_MODE_SEL(0x3) | GPIO_P16_MODE_SEL(0x3));
-    
+
+    /* 两线的开漏/上拉也一起关掉：30 kΩ 上拉会把 3.3 V 灌进已经断电的 AIP650（同一路 3.3V_SW） */
+    P1_ODN &= (uint8)~(GPIO_P14_ODN_EN(0x1) | GPIO_P15_ODN_EN(0x1));
+    P1_PU &= (uint8)~(GPIO_P14_PULL_UP(0x1) | GPIO_P15_PULL_UP(0x1));
+
 
     // 清掉睡眠唤醒通道映射（睡眠时由 bsp_sleep 重新配置）
     FIN_S10 = 0x0;
 }
 
 /**
- * @brief  开机（P03 已上电）后把 AIP650/蜂鸣器脚切成输出，空闲电平为高
+ * @brief  开机（P03 已上电）后把蜂鸣器脚切成输出，空闲电平为不响
+ * @note   显示两线（P14/P15）归 bsp_display 管，用 bsp_display_pin_init()，这里不再重复配
  */
 void bsp_pin_output_enable(void)
 {
-    // 空闲电平先写锁存器，再切输出
-    PIN_DISPLAY_DIN = 1;
-    PIN_DISPLAY_CLK = 1;
     PIN_BUZZER = BSP_BUZZER_OFF_LEVEL;
 
-    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
-    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);
-    P1_MD1 &= (uint8)~GPIO_P14_MODE_SEL(0x3);
-    P1_MD1 |= GPIO_P14_MODE_SEL(0x1);
     P1_MD1 &= (uint8)~GPIO_P16_MODE_SEL(0x3);
     P1_MD1 |= GPIO_P16_MODE_SEL(0x1);
+    FOUT_S16 = GPIO_FOUT_AF_FUNC;
 }
 
 /**

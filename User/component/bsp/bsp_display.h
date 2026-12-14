@@ -18,6 +18,7 @@
 #define DISPLAY_DIGITS      4u
 
 void bsp_display_init(void);
+void bsp_display_pin_init(void);                      // P14/P15 切成输出（空闲高），不碰 P03
 void bsp_display_off(void);                           // 关显示（关机前调用）
 void bsp_display_set_brightness(uint8 brightness);    // 0=最亮，7=最暗
 void bsp_display_show(const uint8 *segments);         // 4 字节段码，左→右

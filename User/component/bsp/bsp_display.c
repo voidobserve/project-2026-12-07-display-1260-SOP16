@@ -88,8 +88,16 @@ static void display_delay(void)
  */
 static void display_ack_slot(void)
 {
-    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3); // DIN 切输入（高阻），把线让给芯片
+#if (DISPLAY_LINES_OPEN_DRAIN)
+    PIN_DISPLAY_DIN = 1; // 开漏：写 1 就是放手（高阻），由上拉拉高，不用改引脚模式
+#else
+    // 数据脚切换为输入模式
+    // P1_PU |= GPIO_P15_PULL_UP(0x01); // 上拉
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3); // 输入模式
+#endif
 
+    /* 第 9 拍：CLK 先确保为低，再拉高——保证这一拍一定有一个上升沿
+     * （display_write_byte 现在每拍结束都把 CLK 拉低，这句是兜底，正常不会产生边沿） */
     PIN_DISPLAY_CLK = 0;
     display_delay();
     PIN_DISPLAY_CLK = 1;
@@ -102,8 +110,12 @@ static void display_ack_slot(void)
 #endif
 
     PIN_DISPLAY_CLK = 0;
-    PIN_DISPLAY_DIN = 1;              // 先把锁存器写高
+#if (DISPLAY_LINES_OPEN_DRAIN)
+    PIN_DISPLAY_DIN = 1; // 保持放手，下一拍由 display_start/write_byte 自己设电平
+#else
+    // PIN_DISPLAY_DIN = 1;              // 先把锁存器写高
     P1_MD1 |= GPIO_P15_MODE_SEL(0x1); // 再切回输出
+#endif
 }
 
 /**
@@ -111,6 +123,14 @@ static void display_ack_slot(void)
  */
 static void display_start(void)
 {
+    // 数据脚设置为输出模式
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
+    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);
+    FOUT_S15 = GPIO_FOUT_AF_FUNC;
+    // P1_MD1 &= (uint8)~GPIO_P14_MODE_SEL(0x3);
+    // P1_MD1 |= GPIO_P14_MODE_SEL(0x1);
+    // FOUT_S14 = GPIO_FOUT_AF_FUNC;
+
     PIN_DISPLAY_DIN = 1;
     PIN_DISPLAY_CLK = 1;
     display_delay();
@@ -124,6 +144,11 @@ static void display_start(void)
  */
 static void display_stop(void)
 {
+    // 数据脚设置为输出模式
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
+    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);
+    FOUT_S15 = GPIO_FOUT_AF_FUNC;
+
     PIN_DISPLAY_CLK = 0;
     PIN_DISPLAY_DIN = 0;
     display_delay();
@@ -141,12 +166,17 @@ static void display_write_byte(uint8 value)
 {
     uint8 bit_index;
 
+    // 数据脚设置为输出模式
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
+    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);
+    FOUT_S15 = GPIO_FOUT_AF_FUNC;
+
     for (bit_index = 0u; bit_index < 8u; bit_index++) {
-        PIN_DISPLAY_CLK = 0;
         PIN_DISPLAY_DIN = ((value & 0x80u) != 0u) ? 1 : 0;
         display_delay();
         PIN_DISPLAY_CLK = 1;
         display_delay();
+        PIN_DISPLAY_CLK = 0;
         value = (uint8)(value << 1);
     }
 
@@ -184,8 +214,40 @@ void bsp_display_set_brightness(uint8 brightness)
 {
     uint8 control_value;
 
-    control_value = (uint8)(((brightness & 0x07u) << 4) | 0x01u);
+    control_value = (uint8)((((uint16)brightness & 0x07u) << 4) | 0x01u);
     display_write_frame(DISPLAY_CMD_CONTROL, control_value);
+}
+
+/**
+ * @brief  显示两线切成输出（P14=CLK、P15=DIN），空闲电平为高
+ * @note   只负责引脚方向，**不碰 P03**：AIP650 的电源在 P03 那一路，必须先上电再调本函数。
+ *         FOUT 也要交回 GPIO，否则引脚可能还挂在某个复用功能上、锁存器写什么都不生效
+ */
+void bsp_display_pin_init(void)
+{
+    /* 内部上拉常开（推挽模式下也无害）：第 9 拍放开 DIN 之后，线会被拉回**高**，
+     * 只有芯片真的应答才读得到低。没有上拉时线会保持上一拍的电平——而命令字节都以 0 结尾，
+     * 于是"读到低"什么都证明不了（实测抓波形确认过这个假 ACK）。 */
+    // P1_PU |= (uint8)(GPIO_P15_PULL_UP(0x1) | GPIO_P14_PULL_UP(0x1));
+
+#if (DISPLAY_LINES_OPEN_DRAIN)
+    /* 开漏 + 上拉：写 1 时引脚高阻，由上拉拉高（边沿缓、能拉到模块的 VCC） */
+    P1_ODN |= (uint8)(GPIO_P15_ODN_EN(0x1) | GPIO_P14_ODN_EN(0x1));
+#else
+    // P1_ODN &= (uint8) ~(GPIO_P15_ODN_EN(0x1) | GPIO_P14_ODN_EN(0x1));
+#endif
+
+    P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
+    P1_MD1 |= GPIO_P15_MODE_SEL(0x1);
+    FOUT_S15 = GPIO_FOUT_AF_FUNC;
+    P1_MD1 &= (uint8)~GPIO_P14_MODE_SEL(0x3);
+    P1_MD1 |= GPIO_P14_MODE_SEL(0x1);
+    FOUT_S14 = GPIO_FOUT_AF_FUNC;
+    // P1_DRV5 |= GPIO_P15_DRV_SEL(0x1F);   // 驱动电流（0x0=4mA 最小 … 0x1F=64mA）：抗振铃要往小调
+    // P1_DRV4 |= GPIO_P14_DRV_SEL(0x1F);
+
+    PIN_DISPLAY_DIN = 1;
+    PIN_DISPLAY_CLK = 1;
 }
 
 /**
@@ -272,17 +334,16 @@ void bsp_display_report(uint8 tag)
     clk_high = (PIN_DISPLAY_CLK != 0) ? 1u : 0u;
 
     power_level = (PIN_POWER_EN != 0) ? 1u : 0u;
-    mode_value  = (uint8)P1_MD1;
+    mode_value = (uint8)P1_MD1;
 
 #if DISPLAY_SELFTEST
-    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u ack=%u din=%u%u clk=%u%u\r\n", (unsigned)tag,
-           (unsigned)power_level, (unsigned)mode_value, (unsigned)display_frame_count,
-           (unsigned)display_ack_seen, (unsigned)din_low, (unsigned)din_high, (unsigned)clk_low,
-           (unsigned)clk_high);
+    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u ack=%u din=%u%u clk=%u%u\r\n", (unsigned)tag, (unsigned)power_level,
+           (unsigned)mode_value, (unsigned)display_frame_count, (unsigned)display_ack_seen, (unsigned)din_low,
+           (unsigned)din_high, (unsigned)clk_low, (unsigned)clk_high);
 #else
-    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u din=%u%u clk=%u%u\r\n", (unsigned)tag,
-           (unsigned)power_level, (unsigned)mode_value, (unsigned)display_frame_count,
-           (unsigned)din_low, (unsigned)din_high, (unsigned)clk_low, (unsigned)clk_high);
+    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u din=%u%u clk=%u%u\r\n", (unsigned)tag, (unsigned)power_level,
+           (unsigned)mode_value, (unsigned)display_frame_count, (unsigned)din_low, (unsigned)din_high,
+           (unsigned)clk_low, (unsigned)clk_high);
 #endif
 }
 #endif

@@ -171,9 +171,14 @@ void app_power_on_enter(void)
     power_state = POWER_STATE_ON;
 
     bsp_pin_power_enable(BSP_POWER_ON);
+    /* 关键顺序：P03 一上电就**立刻**把 P14/P15 拉高，不能等 100 ms 让它们悬空——
+     * AIP650 的 VCC 在爬升期间如果输入脚是高阻，输入级会停在中间电平、可能闩锁，
+     * 而且闩锁是粘住的（实测：接逻辑分析仪＝上拉存在＝能亮；不接＝悬空＝不亮，
+     * 且"先上电再分析仪"救不回来，只有断电才行）。 */
     bsp_tick_delay_ms(POWER_ON_SETTLE_MS);   // 等 AIP650/485 上电稳定
+    bsp_display_pin_init();
 
-    bsp_pin_output_enable();                 // 上电后才把显示/蜂鸣器脚切成输出
+    bsp_pin_output_enable();                 // 蜂鸣器脚切输出（显示两线上一步已配好）
     bsp_display_init();                      // AIP650 掉电丢状态：每次开机都必须重发
     BSP_DISPLAY_REPORT(0u);             // 0 = 开机初始化之后（frames 应为 6）
 
