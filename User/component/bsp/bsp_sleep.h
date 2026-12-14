@@ -14,8 +14,7 @@
 #include "user_config.h"
 
 #if POWER_LOW_POWER_EN
-void  bsp_sleep_enter(void);      // 阻塞：配好唤醒源后进 SLEEP，被 P02 唤醒才返回
-uint8 bsp_sleep_was_entered(void); // 1 = 上一次确实进了 SLEEP（0 说明没睡成，台架查电流用）
+void bsp_sleep_enter(void); // 阻塞：配好唤醒源后进 SLEEP，被 P02 唤醒才返回
 #endif
 
 #endif // __BSP_SLEEP_H__

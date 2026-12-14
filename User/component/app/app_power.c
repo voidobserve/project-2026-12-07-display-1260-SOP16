@@ -53,31 +53,21 @@ static void power_wake_restore(void)
     bsp_key_arm(1u);
     IE_EA = 1;
 
-#if POWER_WAKE_BEEP
-    /* 台架排查：唤醒流程走到这里响一声。听得到 = SLEEP 唤醒 + 外设恢复都通了 */
-    bsp_buzzer_chirp(1u);
-#endif
-
     /* 醒来后先给外设一小段稳定时间再开始判长按：这一路刚做完 system_init() + 引脚/节拍/
      * 按键/UART/ADC 重初始化，TMR0 与按键驱动的前几拍还在重建状态；等 5 ms 并清掉
      * 重建过程中攒下的陈旧事件，避免"按着键却判不出长按"
      * （bsp_tick_delay_ms 自带自愈+兜底，节拍异常也不会卡死在这里） */
     bsp_tick_delay_ms(5u);
     (void)bsp_key_scan();
-
-#if POWER_SLEEP_BEEP_ON_MISS
-    /* 台架排查：上一次没真进 SLEEP（电流必然偏高）就响一声，靠听声音判断 */
-    if (bsp_sleep_was_entered() == 0u) {
-        bsp_buzzer_chirp(1u);
-    }
-#endif
 }
 #endif
 
 /**
  * @brief  等按键松开（关机后手指可能还按着，带着按键睡会被立刻唤醒）
  * @param  timeout_ms 最长等多久
- * @return 1=已松开，0=超时还没松
+ * @return 0=超时还没松；1=已松开；2=等待期间已经判出了一次长按（应当直接开机）
+ * @note   等待期间不能把按键事件一丢了之：关机提示音那 400 ms 里用户可能松手又按下并一直按着，
+ *         如果这里把 2 s 长按事件吞掉，用户就得再按一次才能开机
  */
 static uint8 power_wait_key_release(uint16 timeout_ms)
 {
@@ -85,7 +75,9 @@ static uint8 power_wait_key_release(uint16 timeout_ms)
 
     while (bsp_key_raw_pressed() != 0u) {
         SYS_WDT_FEED();
-        (void)bsp_key_scan();
+        if ((bsp_key_scan() & BSP_KEY_EVENT_POWER_LONG) != 0u) {
+            return 2u; // 等松手期间已经攒够 2 s：直接开机
+        }
         if ((uint32)(bsp_tick_ms() - start) >= (uint32)timeout_ms) {
             return 0u; // 兜底：一直按着的话由调用方决定不再睡
         }
@@ -210,10 +202,9 @@ void app_power_on_enter(void)
 #endif
 
     bsp_pin_power_enable(BSP_POWER_ON);
-    /* 关键顺序：P03 一上电就**立刻**把 P14/P15 拉高，不能等 100 ms 让它们悬空——
-     * AIP650 的 VCC 在爬升期间如果输入脚是高阻，输入级会停在中间电平、可能闩锁，
-     * 而且闩锁是粘住的（实测：接逻辑分析仪＝上拉存在＝能亮；不接＝悬空＝不亮，
-     * 且"先上电再分析仪"救不回来，只有断电才行）。 */
+    /* 顺序：P03 上电 → 等 100 ms（AIP650 上电复位完成）→ 再配 P14/P15 → 发 0x48 初始化。
+     * 旧注释里"必须一上电就立刻拉高、否则闩锁"的说法已被实测否掉（见坑 39），
+     * 真正的原因是没有发控制字（坑 40），别再为它调换顺序。 */
     bsp_tick_delay_ms(POWER_ON_SETTLE_MS); // 等 AIP650/485 上电稳定
     bsp_display_pin_init();
 
@@ -234,13 +225,19 @@ void app_power_on_enter(void)
  */
 void app_power_off_loop(void)
 {
+    uint8 key_state;
+
     while (1) {
         /* 关机时手指可能还按着：先等它松开再睡。
          * 带着按键睡下去的话 P02 一直是低电平，睡下几十毫秒内就被再次唤醒，
          * 而且那次唤醒会被当成"新的一次按下"，表现就是"关机后又自己开机"。
          * 一直按着（超过等待时长）就干脆别睡，原地等，绝不在按着的时候睡下去 */
-        if (power_wait_key_release(POWER_KEY_RELEASE_WAIT_MS) == 0u) {
-            continue;
+        key_state = power_wait_key_release(POWER_KEY_RELEASE_WAIT_MS);
+        if (key_state == 0u) {
+            continue;   // 一直按着：原地再等，绝不在按着的时候睡下去
+        }
+        if (key_state == 2u) {
+            return;     // 等松手期间已经判出长按 -> 当作"开机"
         }
 
         /* 关机后可能还按着键：power_shutdown() 已经 bsp_key_arm(0) 让按键驱动"等松手"，

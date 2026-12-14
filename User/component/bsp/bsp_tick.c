@@ -77,17 +77,32 @@ uint32 bsp_tick_ms(void)
 void bsp_tick_delay_ms(uint16 delay_ms)
 {
     uint32 start_tick;
-    uint32 guard = 0u;
+    uint32 last_tick;
+    uint16 idle_rounds = 0u;
 
     start_tick = bsp_tick_ms();
+    last_tick  = start_tick;
     while ((uint32)(bsp_tick_ms() - start_tick) < (uint32)delay_ms) {
-        if (++guard >= 100000u) {     // 约 40 ms @48 MHz 还没走完 1 拍 -> 节拍有问题
-            guard = 0u;
+        uint32 now = bsp_tick_ms();
+
+        if (now != last_tick) {      // 节拍在动：清自愈/空转计数，正常等
+            last_tick = now;
+            idle_rounds = 0u;
+            tick_self_heal_done = 0u;
+            continue;
+        }
+        /* 判据是"节拍连续多久一点没动"，不是按空转圈数硬算时间：
+         * 40000 圈在 48 MHz 下约 40~120 ms，节拍正常时绝碰不到 */
+        if (++idle_rounds >= 40000u) {
+            idle_rounds = 0u;
             if (tick_self_heal_done != 0u) {
-                return;               // 已经重开过一次还不动：直接返回，别把整机卡死
+                return;              // 已经重开过一次还不动：直接返回，别把整机卡死
             }
             tick_self_heal_done = 1u;
-            bsp_tick_init();          // 重开 TMR0（模块时钟 + 计数 + 中断）
+            bsp_tick_init();         // 重开 TMR0（模块时钟 + 计数 + 中断）
+            start_tick = bsp_tick_ms();
+            last_tick  = start_tick;
         }
     }
+    tick_self_heal_done = 0u;
 }

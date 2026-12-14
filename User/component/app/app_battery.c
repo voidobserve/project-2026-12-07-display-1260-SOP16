@@ -24,9 +24,12 @@ static uint16 battery_adc_to_mv(uint16 adc_raw)
 {
     uint32 mv;
 
-    mv = ((uint32)adc_raw * BATTERY_ADC_VREF_MV *
-          (BATTERY_DIVIDER_R_TOP_K + BATTERY_DIVIDER_R_BOTTOM_K)) /
-         ((uint32)BATTERY_ADC_MAX * BATTERY_DIVIDER_R_BOTTOM_K);
+    /* 分两步算：一次乘完会溢出 uint32。
+     *   1 M + 220 K 时分压比 1220/220，
+     *   4095 * 2400 * 1220 ≈ 1.2e10 > 4.29e9（uint32 上限），必须拆开 */
+    mv = ((uint32)adc_raw * BATTERY_ADC_VREF_MV) / BATTERY_ADC_MAX; // P00 引脚上的 mV
+    mv = (mv * (BATTERY_DIVIDER_R_TOP_K + BATTERY_DIVIDER_R_BOTTOM_K)) /
+         BATTERY_DIVIDER_R_BOTTOM_K;                                 // 按分压比还原电池电压
     return (uint16)mv;
 }
 
@@ -38,6 +41,9 @@ static uint16 battery_sample_mv(void)
 {
     uint16 raw;
 
+    /* 分压电阻改成 1 M / 220 K 后源阻抗约 180 kΩ，第一次转换的采样电容充不满、读数偏低；
+     * 先空转一次把采样电容预充上，第二次才是准的（硬件建议 P00 对地并 100 nF） */
+    (void)bsp_adc_read_raw();
     raw = bsp_adc_read_raw();
     if (raw == 0u) {
         return 0u;

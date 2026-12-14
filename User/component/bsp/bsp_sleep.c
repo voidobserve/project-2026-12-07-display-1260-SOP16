@@ -25,8 +25,6 @@
 // PMU_CON0 里 VDD POR 与 VBG06_REF 位（官方例程按 0x60 整段处理）
 #define PMU_CON0_REF_BITS 0x60u
 
-static uint8 sleep_entered; // 1 = 上一次确实进了 SLEEP（SYS_PND 的 sleep 标志置位）
-
 /**
  * @brief  进入 SLEEP 前的寄存器序列（照抄官方 SLEEP_IO_Goon 例程）
  */
@@ -97,7 +95,7 @@ static void sleep_io_config(void)
     /* 上拉/下拉/开漏全部关掉：
      *   显示两线 P14/P15 的内部上拉（bsp_display_pin_init 里开过）、P30 的按键上拉、
      *   以及各口的 ODN 都要清——模拟输入再挂一个 30 kΩ 上拉，照样会经外部回路漏电。
-     *   只留两个必须的：P17（烧录数据脚）和 P02（唤醒脚，下面单独开） */
+     *   只留 P02（唤醒脚，下面单独开）必须上拉 */
     P0_PU = 0x00u;
     P0_PD = 0x00u;
     P0_ODN = 0x00u;
@@ -201,9 +199,6 @@ static void sleep_after_wake(void)
      * `[W][C0]` 之后再也不动（芯片又睡回去了）。
      * 官方 SLEEP 例程和量产达标的晶宝腾 1260 工程，唤醒后都**不碰 LP_CON**，只清唤醒通道。 */
     LP_WKCON = 0x00u; // 关唤醒通道（下次睡前再开）
-
-    /* 真进过 SLEEP 时硬件会把 SYS_PND 的 sleep 标志置 1；没置位说明这一轮没睡成 */
-    sleep_entered = ((SYS_PND & SYS_LP_PND(0x1)) != 0u) ? 1u : 0u;
 }
 
 /**
@@ -235,25 +230,15 @@ void bsp_sleep_enter(void)
     sleep_wdt_disable(); // 睡眠期间不能让看门狗把系统复位
 
     // 切 64 kHz 期间不要让 TMR0/UART 中断插进来
+    /* 注意：函数返回时 IE_EA 仍是 0，由调用方 power_wake_restore() 里的 IE_EA=1 恢复
+     * （官方例程与量产工程同构；将来若新增调用点，必须自己把中断开回来） */
     IE_EA = 0;
 
-    /* 清 sleep 标志用**赋值**而不是 |=：SYS_PND 的 bit0/bit2 是"写 1 触发系统软复位"，
-     * 读-改-写会把上次残留的复位标志又写回去，等于临睡前给自己一发软复位 */
-    SYS_PND = (uint8)SYS_LP_STA_CLR(0x1);
     sleep_in();
     sleep_out();
 
     sleep_after_wake();
     sleep_wdt_enable(); // 把狗开回来
-}
-
-/**
- * @brief  上一次 bsp_sleep_enter() 是否真的进入了 SLEEP
- * @return 1=进过（SYS_PND 的 sleep 标志置位），0=没进成
- */
-uint8 bsp_sleep_was_entered(void)
-{
-    return sleep_entered;
 }
 
 #endif // POWER_LOW_POWER_EN

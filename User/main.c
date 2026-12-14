@@ -56,11 +56,6 @@ static void system_bring_up(void)
     app_battery_init();
 
     IE_EA = 1;
-
-#if POWER_BOOT_BEEP
-    /* 台架排查：每次启动响一声。关机态若每隔约 2 s 听到"滴"，说明在复位循环（多半是 WDT 没关住） */
-    bsp_buzzer_chirp(1u);
-#endif
 }
 
 /**

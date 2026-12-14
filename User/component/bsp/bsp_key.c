@@ -69,6 +69,7 @@ static volatile key_driver_para_t key_para = {
 };
 
 static uint8 key_armed;       // 0 = 先等松手才认键
+static volatile uint8 key_long_key = KEY_VALUE_NONE; // 长按锁存（主循环取走前不会被 UP/CLICK 覆盖）
 
 /**
  * @brief  读当前按键值（K1 优先）
@@ -187,6 +188,9 @@ static uint8 key_steady(uint8 cur_key, uint8 *key_value, uint8 *key_event)
         key_para.press_cnt++;
     }
     if (key_para.press_cnt == key_para.long_time) {
+        /* 长按单独锁存：松手报 UP 走的是同一个"最新事件"邮箱，主循环被拖住时
+         * UP 会把还没取走的 LONG 顶掉，表现就是"长按了却没响应" */
+        key_long_key = cur_key;
         *key_value = cur_key;
         *key_event = KEY_EVENT_LONG;
         return KEY_SCAN_NOTIFY;
@@ -243,6 +247,7 @@ void bsp_key_init(void)
     key_para.notify_value = KEY_VALUE_NONE;
     key_para.latest_key_val = KEY_VALUE_NONE;
     key_para.latest_key_event = KEY_EVENT_NONE;
+    key_long_key = KEY_VALUE_NONE;
     key_armed = 1u;
 }
 
@@ -298,13 +303,26 @@ uint8 bsp_key_scan(void)
         key_armed = 1u;   // 上电时键按着、但已松开：立即恢复认键
     }
 
-    key_event = key_para.latest_key_event;
+    /* 采样在 1 ms 中断里跑，事件是中断写的、这里读并清零：
+     * 读-清必须原子，否则中断恰好插在"读事件"与"清事件"之间会丢掉刚产生的事件 */
+    SYS_ENTER_CRITICAL_SECTION();
+    if (key_long_key != KEY_VALUE_NONE) {
+        key_event = KEY_EVENT_LONG;   // 长按优先，且永远不会被 UP/CLICK 覆盖
+        key_value = key_long_key;
+        key_long_key = KEY_VALUE_NONE;
+        key_para.latest_key_val = KEY_VALUE_NONE;
+        key_para.latest_key_event = KEY_EVENT_NONE;
+    } else {
+        key_event = key_para.latest_key_event;
+        key_value = key_para.latest_key_val;
+        key_para.latest_key_val = KEY_VALUE_NONE;
+        key_para.latest_key_event = KEY_EVENT_NONE;
+    }
+    SYS_EXIT_CRITICAL_SECTION();
+
     if (key_event == KEY_EVENT_NONE) {
         return BSP_KEY_EVENT_NONE;
     }
-    key_value = key_para.latest_key_val;
-    key_para.latest_key_val = KEY_VALUE_NONE;
-    key_para.latest_key_event = KEY_EVENT_NONE;
 
     if (key_armed == 0u) {
         // 上电时键按着：等到松手（UP/CLICK）才认键

@@ -68,21 +68,27 @@
 #define PROBE_POLL_PERIOD_MS       1000u   // 正常轮询周期（显示 1 s 内更新）
 #define PROBE_OFFLINE_FAIL_COUNT   3u      // 连续失败几次判离线（显示 nC）
 
-// 电池检测（9V 经 100K/20K 分压到 P00）
+// 电池检测（9V 经 1M/220K 分压到 P00）
 #define BATTERY_ADC_MAX            4095u
 #define BATTERY_ADC_VREF_MV        2400u   // 内部 2.4 V 基准：跟电池、跟 3.3 V 稳压都不相关
-#define BATTERY_DIVIDER_R_TOP_K    100u
-#define BATTERY_DIVIDER_R_BOTTOM_K 20u
+#define BATTERY_DIVIDER_R_TOP_K    1000u   // 分压上臂 1 M（2026-12-14 硬件改版）
+#define BATTERY_DIVIDER_R_BOTTOM_K 220u    // 分压下臂 220 K
+/* 分压比 1220/220 ≈ 5.55：9 V 电池 -> P00 约 1.62 V（< 2.4 V 基准，余量够）
+ * 好处是常通电流从 9 V/120K ≈ 75 µA 降到 9 V/1.22M ≈ 7 µA；
+ * 代价是源阻抗约 180 kΩ，采样时间要够：ADC 3 MHz × 32 拍 ≈ 10.7 µs，
+ * 另外建议 P00 对地并 100 nF（硬件），否则高阻分压的读数会偏低 */
 #define BATTERY_LOW_MV             6000u   // 低于此值红灯亮
 #define BATTERY_RECOVER_MV         6300u   // 高于此值红灯灭（回差）
 #define BATTERY_SETTLE_MS          2000u   // 开机后等电源稳定再采
 #define BATTERY_SAMPLE_MS          1000u
 #define BATTERY_FILTER_SHIFT       3u      // 8 次平均
-/* ADC 时钟与采样时间：分压源阻抗约 16.7 kΩ（100K∥20K），默认 5 个采样时钟偏短。
+/* ADC 时钟与采样时间：分压源阻抗约 180 kΩ（1M∥220K，2026-12-14 硬件改版），
+ * 高阻源采样窗不够长的话采样电容充不满、读数偏低。
  * 分频 = n+1，取最大的 0xF → 48 MHz/16 = 3 MHz（手册 ADC 时钟上限 9.6 MHz，取最慢更稳）；
- * 采样时钟 = n+1（0x1F → 32 个，3 MHz 下约 10.7 µs，对 16.7 kΩ 源足够） */
+ * 采样时钟 = n+1（0xFF → 256 个，3 MHz 下约 85 µs，对 180 kΩ 源绰绰有余；
+ * 一次转换约 90 µs，8 次平均 0.7 ms，1 s 采一次完全够） */
 #define ADC_CLOCK_DIV              0xFu
-#define ADC_SAMPLE_CLOCKS          0x1Fu
+#define ADC_SAMPLE_CLOCKS          0xFFu
 /* 等 ADC 转换完成的最大循环数（正常一次约 15 µs；这里给足余量）
  * 超时就让 bsp_adc_read_raw() 返回 0，避免 ADC 异常时主循环死等 */
 #define ADC_DONE_WAIT_LOOPS        20000u
@@ -95,6 +101,11 @@
 #define KEY_DEBOUNCE_TIMES         3u
 #define KEY_LONG_PRESS_MS          2000u
 #define KEY_LONG_COUNT             (KEY_LONG_PRESS_MS / KEY_SCAN_PERIOD_MS)
+/* 按键驱动里 press_cnt / long_time 都是 uint8：长按拍数超过 255 会静默截断（3 s 变 0.44 s），
+ * 这里编译期挡住 */
+#if KEY_LONG_COUNT > 255
+#error "KEY_LONG_PRESS_MS / KEY_SCAN_PERIOD_MS 必须 <= 255（按键驱动 press_cnt 是 uint8）"
+#endif
 #define KEY_HOLD_COUNT             255u
 #define KEY_CLICK_DELAY_TIMES      0u      // 松手后下一拍出 CLICK
 #define KEY_VALUE_NONE             255u
@@ -149,15 +160,6 @@
  *   0 = 关闭低功耗：关机只关外设（P03 断电、显示/灯灭），MCU 保持运行、原地轮询按键，
  *       串口打印/调试器都还活着，方便台架排查。**电池供电时不要用 0** */
 #define POWER_LOW_POWER_EN         1u
-/* 台架排查用：1 = 唤醒后若发现上一次**没真进 SLEEP**（SYS_PND 的 sleep 标志没置位）就响一声。
- * 关机后能听到"滴"说明没睡成（电流必然偏高）；正常固件设 0。 */
-#define POWER_SLEEP_BEEP_ON_MISS   0u
-/* 台架排查用：1 = 每次启动（含看门狗复位后重启）响一声。
- * 关机态若每隔约 2 s 听到一声"滴"，说明芯片在**复位循环**（多半是睡前没关看门狗）；正常固件设 0。 */
-#define POWER_BOOT_BEEP            0u
-/* 台架排查用：1 = 从 SLEEP 被唤醒、恢复完外设后响一声。
- * 按下听得到"滴" = 唤醒流程走通了（问题在长按判定）；听不到 = 卡在恢复流程里。正常固件设 0。 */
-#define POWER_WAKE_BEEP            0u
 #define POWER_ON_SETTLE_MS         100u    // P03 上电到 AIP650 可写（留足上电复位时间）
 
 // 固件版本
