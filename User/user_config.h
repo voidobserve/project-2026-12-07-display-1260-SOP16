@@ -102,6 +102,9 @@
 #define KEY_VALUE_UNIT             2u      // K2：P30，单位切换
 #define KEY_RELEASE_SETTLE_MS      30u     // 判定"松手"要稳定的时间
 #define KEY_WAKE_TIMEOUT_MS        5000u   // 关机态醒着超过此时长强制回睡
+/* 关机后等手指松开的最长时间：带着按键睡下去，P02 一直低电平，几十毫秒内就被再次唤醒，
+ * 会被当成一次新的按下 -> "关机后又自己开机"。等松手再睡可彻底避免 */
+#define POWER_KEY_RELEASE_WAIT_MS  3000u
 
 // 蜂鸣器
 #define BUZZER_PASSIVE             0u      // 0 = 有源（P16 低=响）；1 = 无源（TMR1 2.7 kHz 方波）
@@ -146,6 +149,15 @@
  *   0 = 关闭低功耗：关机只关外设（P03 断电、显示/灯灭），MCU 保持运行、原地轮询按键，
  *       串口打印/调试器都还活着，方便台架排查。**电池供电时不要用 0** */
 #define POWER_LOW_POWER_EN         1u
+/* 台架排查用：1 = 唤醒后若发现上一次**没真进 SLEEP**（SYS_PND 的 sleep 标志没置位）就响一声。
+ * 关机后能听到"滴"说明没睡成（电流必然偏高）；正常固件设 0。 */
+#define POWER_SLEEP_BEEP_ON_MISS   0u
+/* 台架排查用：1 = 每次启动（含看门狗复位后重启）响一声。
+ * 关机态若每隔约 2 s 听到一声"滴"，说明芯片在**复位循环**（多半是睡前没关看门狗）；正常固件设 0。 */
+#define POWER_BOOT_BEEP            0u
+/* 台架排查用：1 = 从 SLEEP 被唤醒、恢复完外设后响一声。
+ * 按下听得到"滴" = 唤醒流程走通了（问题在长按判定）；听不到 = 卡在恢复流程里。正常固件设 0。 */
+#define POWER_WAKE_BEEP            0u
 #define POWER_ON_SETTLE_MS         100u    // P03 上电到 AIP650 可写（留足上电复位时间）
 
 // 固件版本

@@ -35,12 +35,18 @@ static void system_bring_up(void)
 {
     bsp_pin_init(); // 第一步：P03=0、485 默认收
     system_init();
+
+    /* 关掉 P31[ISP_CLK]/P17[ISP_DAT] 的调试映射：之后 P17 悬空也不影响 CPU，
+     * 睡眠里才能放心把它的上拉一起清掉（否则"能睡但唤不醒"） */
+    bsp_pin_disable_isp();
+
     bsp_tick_init();
     bsp_key_init();
     bsp_buzzer_init();
 
 #if USER_DEBUG_LOG_ENABLE
     bsp_uart0_init(); // 调试口（UART0/P27）：上电一次就够，睡眠醒来再补一次
+    printf("uart0 init\n");
 #endif
     bsp_uart1_init(); // 485（UART1/P13 复用；P12 到发送时才路由，避免倒灌）
     bsp_adc_init();   // P00 电池采样：内部用 SDK delay_ms，不依赖 tick/中断
@@ -50,6 +56,11 @@ static void system_bring_up(void)
     app_battery_init();
 
     IE_EA = 1;
+
+#if POWER_BOOT_BEEP
+    /* 台架排查：每次启动响一声。关机态若每隔约 2 s 听到"滴"，说明在复位循环（多半是 WDT 没关住） */
+    bsp_buzzer_chirp(1u);
+#endif
 }
 
 /**

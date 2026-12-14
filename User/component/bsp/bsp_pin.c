@@ -66,6 +66,21 @@ void bsp_pin_init(void)
 }
 
 /**
+ * @brief  关闭 P31[ISP_CLK] / P17[ISP_DAT] 的烧写/调试引脚映射
+ * @note   `IO_MAP` bit0：0 = 不选 P31/P17 作烧写调试脚。
+ *         写这个寄存器要先 `WDT_KEY=0x55` 解锁、写完 `WDT_KEY=0x00` 重新上锁（手册规定，不是 0xBB）。
+ *         关掉之后 P17 悬空也不影响 CPU；不关的话 P17 必须上拉，否则会出现
+ *         "能睡（几 µA）但按键唤不醒"的怪现象。
+ *         **冷启动和睡眠唤醒都要调用**：唤醒路径会重跑 `system_init()`，不要指望寄存器状态能自动保留
+ */
+void bsp_pin_disable_isp(void)
+{
+    WDT_KEY = WDT_KEY_VAL(0x55);   // 解除 IO_MAP 写保护
+    IO_MAP &= (uint8)~0x01u;       // bit0=0：不选 P31/P17 作 ISP 脚
+    WDT_KEY = WDT_KEY_VAL(0x00);   // 重新上锁
+}
+
+/**
  * @brief  开机（P03 已上电）后把蜂鸣器脚切成输出，空闲电平为不响
  * @note   显示两线（P14/P15）归 bsp_display 管，用 bsp_display_pin_init()，这里不再重复配
  */

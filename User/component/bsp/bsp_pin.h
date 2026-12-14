@@ -48,6 +48,7 @@
 #define BSP_LED_RED         2u
 
 void  bsp_pin_init(void);
+void  bsp_pin_disable_isp(void);     // 关 P31[ISP_CLK]/P17[ISP_DAT] 的烧写/调试映射（IO_MAP bit0=0）
 void  bsp_pin_output_enable(void);   // 开机 P03 上电后再把 AIP650/蜂鸣器脚切成输出
 void  bsp_pin_485_direction(uint8 direction);
 void  bsp_pin_power_enable(uint8 enable);

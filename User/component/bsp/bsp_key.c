@@ -191,12 +191,8 @@ static uint8 key_steady(uint8 cur_key, uint8 *key_value, uint8 *key_event)
         *key_event = KEY_EVENT_LONG;
         return KEY_SCAN_NOTIFY;
     }
-    if (key_para.press_cnt == key_para.hold_time) {
-        key_para.press_cnt = key_para.long_time;
-        *key_value = cur_key;
-        *key_event = KEY_EVENT_HOLD;
-        return KEY_SCAN_NOTIFY;
-    }
+    /* HOLD 事件故意不报（本工程用不到）：它会在长按 2.55 s 时覆盖掉还没被主循环取走的
+     * LONG 事件，主循环被 Modbus 轮询拖住时就会"长按了却没关机" */
     return KEY_SCAN_END;
 }
 
@@ -252,12 +248,17 @@ void bsp_key_init(void)
 
 /**
  * @brief  1 ms 节拍（TMR0 中断里调用）
+ * @note   **扫描也放在这里**：`press_cnt` 是按"扫描次数 × 10 ms"算长按时间的，
+ *         如果只在主循环里扫，主循环被 Modbus 等待/显示刷新拖慢时扫描次数就不够，
+ *         2 s 按下去 press_cnt 攒不到 200 -> 出不了 LONG 事件
+ *         （现场现象：关机态能长按开机，开机态长按却关不了机）
  */
 void bsp_key_tick_1ms(void)
 {
     if (key_para.cur_scan_times < 255u) {
         key_para.cur_scan_times++;
     }
+    key_driver_scan();   // 内部 key_timing_ready() 到 10 ms 才真正采样
 }
 
 /**
@@ -284,6 +285,8 @@ uint8 bsp_key_raw_pressed(void)
 /**
  * @brief  扫描并取事件（主循环调用，读完即清，防重复处理）
  * @return BSP_KEY_EVENT_xxx 位组合
+ * @note   真正的采样在 1 ms 节拍（`bsp_key_tick_1ms()`）里做，这里只取事件；
+ *         这样长按计时按真实时间走，不受主循环卡顿影响
  */
 uint8 bsp_key_scan(void)
 {
@@ -294,8 +297,6 @@ uint8 bsp_key_scan(void)
     if ((key_armed == 0u) && (bsp_key_raw_pressed() == 0u)) {
         key_armed = 1u;   // 上电时键按着、但已松开：立即恢复认键
     }
-
-    key_driver_scan();
 
     key_event = key_para.latest_key_event;
     if (key_event == KEY_EVENT_NONE) {
