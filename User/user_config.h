@@ -17,7 +17,7 @@
  *   0 → LOG(...) 走空实现，参数照样求值但什么都不打印
  * 为什么不是 "#define LOG(...) printf(__VA_ARGS__)"：Keil C51 不支持可变参数宏，
  * 只能用真正带 "..." 的函数来吃掉这些参数 */
-#define USER_DEBUG_LOG_ENABLE      1
+#define USER_DEBUG_LOG_ENABLE      0
 
 #if USER_DEBUG_LOG_ENABLE
 #include <stdio.h>
@@ -81,6 +81,9 @@ void log_off(const char *format, ...); // 空实现，定义在 bsp_uart0.c（�
  * 采样时钟 = n+1（0x1F → 32 个，3 MHz 下约 10.7 µs，对 16.7 kΩ 源足够） */
 #define ADC_CLOCK_DIV              0xFu
 #define ADC_SAMPLE_CLOCKS          0x1Fu
+/* 等 ADC 转换完成的最大循环数（正常一次约 15 µs；这里给足余量）
+ * 超时就让 bsp_adc_read_raw() 返回 0，避免 ADC 异常时主循环死等 */
+#define ADC_DONE_WAIT_LOOPS        20000u
 
 /* 按键（移植通用按键驱动 key_driver：CLICK/LONG/HOLD/UP 事件模型）
  * 消抖 = 10 ms 扫描 × 4 拍 ≈ 40 ms（"变化那一拍" + filter_time 次累加才算稳定）
@@ -120,7 +123,7 @@ void log_off(const char *format, ...); // 空实现，定义在 bsp_uart0.c（�
 #define DISPLAY_DELAY_LOOPS        20u
 /* 数码管自检：1 = 开机只跑显示图案（全亮/逐位/逐段/1234/25.3/全灭 循环），0 = 正常固件。
  * 判"屏不亮"时临时改 1：先看开机蜂鸣（1 声 = AIP650 有 ACK，3 声 = 没有），再看图案。 */
-#define DISPLAY_SELFTEST           1u
+#define DISPLAY_SELFTEST           0u
 #define DISPLAY_SELFTEST_BRIGHTNESS 0u     // 自检固定 8 级最亮
 /* 显示两线的驱动方式：
  *   1 = 开漏 + 内部上拉（**推荐**）：边沿由模块自带的上拉 + 我们的内部上拉慢慢拉起来，

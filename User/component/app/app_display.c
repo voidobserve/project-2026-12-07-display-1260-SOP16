@@ -26,7 +26,7 @@
 #define DISPLAY_CHAR_C 0x39u // A,D,E,F
 #define DISPLAY_CHAR_E 0x79u // A,D,E,F,G
 #define DISPLAY_CHAR_F 0x71u // A,E,F,G
-#define DISPLAY_CHAR_N 0x54u // C,E,G（小写 n，行业通用写法）
+#define DISPLAY_CHAR_N 0x37u // A,B,C,E,F（大写 N）
 
 // 数字的 7 段近似码
 static const uint8 code display_font_digits[10] = {0x3Fu, 0x06u, 0x5Bu, 0x4Fu, 0x66u,
@@ -410,12 +410,14 @@ static void selftest_pattern_round(void)
 
     bsp_display_set_brightness(DISPLAY_SELFTEST_BRIGHTNESS);
     BSP_DISPLAY_REPORT(3u); // 3 = 每轮开始（看流程是否还在跑、帧数是否在涨）
+
+    // 全部显示
     bsp_display_show(selftest_all_on);
     if (selftest_wait(1600u) == 0u) {
         return;
     }
 
-    // 逐位
+    // 逐位 显示 8 和 小数点
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
         segments[0] = 0u;
         segments[1] = 0u;
@@ -428,12 +430,12 @@ static void selftest_pattern_round(void)
         }
     }
 
-    // 逐段
-    for (index = 0u; index < 8u; index++) {
+    // 所有位对应的数码管， 逐段 显示 a - h
+    for (index = 0u; index < 8u; index++) { 
         segments[0] = (uint8)(1u << index);
-        segments[1] = 0u;
-        segments[2] = 0u;
-        segments[3] = 0u;
+        segments[1] = (uint8)(1u << index);
+        segments[2] = (uint8)(1u << index);
+        segments[3] = (uint8)(1u << index);
         bsp_display_show(segments);
         if (selftest_wait(400u) == 0u) {
             return;
@@ -441,15 +443,19 @@ static void selftest_pattern_round(void)
     }
 
     /* 数字/小数点：一眼确认位序和段码换算（应显示 1234 和 25.3） */
+    // 显示 1234
     bsp_display_show(selftest_number);
     if (selftest_wait(1200u) == 0u) {
         return;
     }
+    
+    // 显示 25.3
     bsp_display_show(selftest_temp);
     if (selftest_wait(1200u) == 0u) {
         return;
     }
 
+    // 全部熄灭
     bsp_display_show(selftest_all_off);
     (void)selftest_wait(800u);
 }
@@ -468,7 +474,10 @@ void app_display_selftest(void)
 
     while (1) {
         SYS_WDT_FEED();
-        bsp_display_show(selftest_all_on);
+        selftest_pattern_round();
+        if (app_power_is_on() == 0u) {
+            return; // 长按 K1 已关机（P03 断电）：退出自检，交回 main 的正常流程
+        }
     }
 }
 #endif

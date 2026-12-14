@@ -116,7 +116,6 @@ static void debug_display_pin_test_loop(void)
     }
 }
 #endif
- 
 
 /**
  * @brief  主程序
@@ -134,16 +133,14 @@ void main(void)
 #endif
 
 #if DISPLAY_SELFTEST
-    /* 显示自检自己把"上电"这段做完（不走 app_power 状态机，避免和开关机流程耦合）：
-     *   ① P03=1 给 AIP650/485/探头供电
-     *   ② 等 100 ms 让 AIP650 完成上电复位
-     *   ③ P14/P15 切成输出（空闲高）
-     *   ④ 写 AIP650（开显示 + 清显存 + 设亮度） */
-    bsp_pin_power_enable(BSP_POWER_ON);
-    bsp_tick_delay_ms(POWER_ON_SETTLE_MS);
-    bsp_display_pin_init();
-    bsp_display_init();
-    app_display_selftest(); // 自检模式：只跑显示图案
+    /* 自检走**正常开机路径**：app_power_on_enter() 负责 P03 上电、显示两线、AIP650 初始化、
+     * 电池与指示灯，同时把 power_state 置成 ON。这样自检里的 selftest_wait() 才有效
+     * （它按电源状态判断"是否被关机"），长按 K1 2 s 也能正常关机退出自检。
+     * 以前是自检块自己做上电、跳过 app_power，结果 power_state 恒为 OFF：
+     * 等待函数第一拍就返回，图案节奏全失效，长按也关不了机。 */
+    app_power_init();
+    app_power_on_enter();
+    app_display_selftest(); // 自检模式：只跑显示图案，长按 K1 退出
 #endif
 
     app_power_init();

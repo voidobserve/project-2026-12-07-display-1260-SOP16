@@ -31,6 +31,21 @@ static uint16 battery_adc_to_mv(uint16 adc_raw)
 }
 
 /**
+ * @brief  采一次 ADC 并换算成电池 mV
+ * @return 电池电压（mV）；0 = ADC 超时/异常（分压下物理上不可能），本次采样无效
+ */
+static uint16 battery_sample_mv(void)
+{
+    uint16 raw;
+
+    raw = bsp_adc_read_raw();
+    if (raw == 0u) {
+        return 0u;
+    }
+    return battery_adc_to_mv(raw);
+}
+
+/**
  * @brief  按回差更新低电标志
  */
 static void battery_update_low(void)
@@ -82,6 +97,7 @@ void app_battery_task(void)
     uint32 now;
     uint32 sum;
     uint8  index;
+    uint16 sample_mv;
 
     if (battery_enabled == 0u) {
         return;
@@ -94,21 +110,25 @@ void app_battery_task(void)
     battery_next_tick = now + BATTERY_SAMPLE_MS;
 
     if (battery_ready == 0u) {
-        // 首次：连续采 8 次求平均
+        // 首次：连续采 8 次求平均；任何一次无效（ADC 超时）就整轮作废、下一轮重来
         sum = 0u;
         for (index = 0u; index < (uint8)(1u << BATTERY_FILTER_SHIFT); index++) {
-            sum += (uint32)battery_adc_to_mv(bsp_adc_read_raw());
+            sample_mv = battery_sample_mv();
+            if (sample_mv == 0u) {
+                return;
+            }
+            sum += (uint32)sample_mv;
         }
         battery_mv_value = (uint16)(sum >> BATTERY_FILTER_SHIFT);
         battery_ready = 1u;
     } else {
-        // 之后：一阶滤波（新值占 1/8）
-        uint16 sample_mv;
-
-        sample_mv = battery_adc_to_mv(bsp_adc_read_raw());
-        battery_mv_value = (uint16)(((uint32)battery_mv_value *
-                                     ((1u << BATTERY_FILTER_SHIFT) - 1u) + sample_mv) >>
-                                    BATTERY_FILTER_SHIFT);
+        // 之后：一阶滤波（新值占 1/8）；本次无效就保持旧值，避免把 0 mV 滤进去
+        sample_mv = battery_sample_mv();
+        if (sample_mv != 0u) {
+            battery_mv_value = (uint16)(((uint32)battery_mv_value *
+                                         ((1u << BATTERY_FILTER_SHIFT) - 1u) + sample_mv) >>
+                                        BATTERY_FILTER_SHIFT);
+        }
     }
 
     battery_update_low();

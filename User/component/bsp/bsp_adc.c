@@ -20,6 +20,9 @@
  */
 void bsp_adc_init(void)
 {
+    /* ADC 模块时钟（CLK_CON4 bit3）必须显式打开：不要依赖复位默认值 */
+    CLK_CON4 |= (uint8)CLK_ADC_EN(0x1);
+
     // P00 = 模拟口
     P0_MD0 &= (uint8)~GPIO_P00_MODE_SEL(0x3);
     P0_MD0 |= GPIO_P00_MODE_SEL(0x3);
@@ -50,10 +53,20 @@ void bsp_adc_init(void)
 uint16 bsp_adc_read_raw(void)
 {
     uint16 adc_value;
+    uint16 guard;
 
     ADC_CFG0 |= (uint8)ADC_CHAN0_TRG(0x1);
-    while (!(ADC_STA & ADC_CHAN0_DONE(0x1))) {
-        // 等转换完成（3 MHz、32 个采样时钟，一次约 15 µs）
+
+    /* 有上限地等转换完成：正常约 15 µs（3 MHz、32 个采样时钟）。
+     * 加超时是为了"ADC 时钟没开/被占住"时不把主循环和看门狗一起卡死——
+     * 超时返回 0（电池分压下物理不可能出现 0），由上层当成"这次无效"跳过 */
+    for (guard = 0u; guard < ADC_DONE_WAIT_LOOPS; guard++) {
+        if ((ADC_STA & ADC_CHAN0_DONE(0x1)) != 0u) {
+            break;
+        }
+    }
+    if (guard >= ADC_DONE_WAIT_LOOPS) {
+        return 0u;
     }
     ADC_STA = (uint8)ADC_CHAN0_DONE(0x1);
 

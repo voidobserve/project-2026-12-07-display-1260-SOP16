@@ -18,10 +18,12 @@
 #include "bsp/bsp_uart1.h"
 #include "user_config.h"
 
-#define POWER_STATE_OFF    0u
-#define POWER_STATE_ON     1u
+#define POWER_STATE_OFF 0u
+#define POWER_STATE_ON  1u
 
 static uint8 power_state;
+
+static void power_update_leds(void);
 
 /**
  * @brief  K1 原始电平连续稳定"没按" stable_ms 才认为松手
@@ -57,16 +59,16 @@ static uint8 power_released_stable(uint16 stable_ms)
  */
 static void power_wake_restore(void)
 {
-    bsp_pin_init();        // 安全态：P03=0、P11/P12 低、P02/P30 上拉、显示脚回高阻
+    bsp_pin_init(); // 安全态：P03=0、P11/P12 低、P02/P30 上拉、显示脚回高阻
     bsp_tick_init();
     bsp_key_init();
     bsp_buzzer_init();
 #if USER_DEBUG_LOG_ENABLE
-    bsp_uart0_init();      // 调试口（UART0/P27）：重新打开模块时钟并复用 P27
+    bsp_uart0_init(); // 调试口（UART0/P27）：重新打开模块时钟并复用 P27
 #endif
-    bsp_uart1_init();      // 485（UART1/P13 复用 + RX 中断；P12 由发送时再路由）
-    bsp_adc_init();        // P00 模拟口 + 内部 2.4 V 参考（内部用 delay_ms，不依赖 tick）
-    bsp_key_arm(1u);       // 唤醒时的按下就是要认的
+    bsp_uart1_init(); // 485（UART1/P13 复用 + RX 中断；P12 由发送时再路由）
+    bsp_adc_init();   // P00 模拟口 + 内部 2.4 V 参考（内部用 delay_ms，不依赖 tick）
+    bsp_key_arm(1u);  // 唤醒时的按下就是要认的
     IE_EA = 1;
 }
 #endif
@@ -81,8 +83,8 @@ static uint8 power_wait_long_press(void)
 {
     uint32 start;
     uint32 released_tick;
-    uint8  released;
-    uint8  events;
+    uint8 released;
+    uint8 events;
 
     start = bsp_tick_ms();
     released = 0u;
@@ -108,7 +110,7 @@ static uint8 power_wait_long_press(void)
         }
 
         if ((uint32)(now - start) >= KEY_WAKE_TIMEOUT_MS) {
-            return 0u;      // 兜底：驱动异常时不至于一直醒着
+            return 0u; // 兜底：驱动异常时不至于一直醒着
         }
     }
 }
@@ -120,10 +122,10 @@ static void power_shutdown(void)
 {
     uint8 guard;
 
-    bsp_buzzer_chirp(1u);    // 主循环只管开头，响/停由 1 ms 节拍推进
+    bsp_buzzer_chirp(1u); // 主循环只管开头，响/停由 1 ms 节拍推进
     for (guard = 0u; guard < BUZZER_SHUTDOWN_GUARD; guard++) {
         if (bsp_buzzer_busy() == 0u) {
-            break;           // 响完再断电，否则"滴"会被切掉
+            break; // 响完再断电，否则"滴"会被切掉
         }
         SYS_WDT_FEED();
         bsp_tick_delay_ms(10u);
@@ -135,7 +137,7 @@ static void power_shutdown(void)
     bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_OFF);
     bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
     bsp_pin_power_enable(BSP_POWER_OFF);
-    bsp_pin_init();          // AIP650/蜂鸣器脚回高阻，避免给断电的 AIP650 反灌
+    bsp_pin_init(); // AIP650/蜂鸣器脚回高阻，避免给断电的 AIP650 反灌
     power_state = POWER_STATE_OFF;
 }
 
@@ -150,7 +152,7 @@ void app_power_init(void)
     bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
 
     if (bsp_key_raw_pressed() != 0u) {
-        bsp_key_arm(0u);   // 上电时键按着：先松手才认键
+        bsp_key_arm(0u); // 上电时键按着：先松手才认键
     }
 }
 
@@ -175,18 +177,17 @@ void app_power_on_enter(void)
      * AIP650 的 VCC 在爬升期间如果输入脚是高阻，输入级会停在中间电平、可能闩锁，
      * 而且闩锁是粘住的（实测：接逻辑分析仪＝上拉存在＝能亮；不接＝悬空＝不亮，
      * 且"先上电再分析仪"救不回来，只有断电才行）。 */
-    bsp_tick_delay_ms(POWER_ON_SETTLE_MS);   // 等 AIP650/485 上电稳定
+    bsp_tick_delay_ms(POWER_ON_SETTLE_MS); // 等 AIP650/485 上电稳定
     bsp_display_pin_init();
 
-    bsp_pin_output_enable();                 // 蜂鸣器脚切输出（显示两线上一步已配好）
-    bsp_display_init();                      // AIP650 掉电丢状态：每次开机都必须重发
-    BSP_DISPLAY_REPORT(0u);             // 0 = 开机初始化之后（frames 应为 6）
+    bsp_pin_output_enable(); // 蜂鸣器脚切输出（显示两线上一步已配好）
+    bsp_display_init();      // AIP650 掉电丢状态：每次开机都必须重发
+    BSP_DISPLAY_REPORT(0u);  // 0 = 开机初始化之后（frames 应为 6）
 
     app_battery_init();
     app_battery_enable(1u);
 
-    bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_ON);
-    bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
+    power_update_leds(); // 开机先按当前电量点亮：正常绿灯，低电量只亮红灯
 }
 
 /**
@@ -195,8 +196,11 @@ void app_power_on_enter(void)
 void app_power_off_loop(void)
 {
     while (1) {
+        /* 等松手：这里只读 P02 原始电平（不需要扫键），每圈让出 10 ms，
+         * 避免键按住/卡住时 48 MHz 满速空转把电池耗掉 */
         while (power_released_stable(KEY_RELEASE_SETTLE_MS) == 0u) {
             SYS_WDT_FEED();
+            bsp_tick_delay_ms(10u);
         }
 
 #if POWER_LOW_POWER_EN
@@ -210,6 +214,20 @@ void app_power_off_loop(void)
         if (power_wait_long_press() != 0u) {
             return;
         }
+    }
+}
+
+/**
+ * @brief  指示灯：正常绿灯常亮；电池低电量时**只亮红灯**（绿灯灭）
+ */
+static void power_update_leds(void)
+{
+    if (app_battery_is_low() != 0u) {
+        bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_OFF); // 低电量：只亮红灯
+        bsp_pin_led_set(BSP_LED_RED, BSP_LED_ON);
+    } else {
+        bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_ON); // 正常：绿灯常亮，红灯灭
+        bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
     }
 }
 
@@ -228,7 +246,5 @@ void app_power_task(uint8 key_events)
         return;
     }
 
-    bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_ON);
-    bsp_pin_led_set(BSP_LED_RED,
-                    (app_battery_is_low() != 0u) ? BSP_LED_ON : BSP_LED_OFF);
+    power_update_leds();
 }
