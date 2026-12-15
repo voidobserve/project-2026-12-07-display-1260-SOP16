@@ -48,7 +48,7 @@ static void system_bring_up(void)
     bsp_uart0_init(); // 调试口（UART0/P27）：上电一次就够，睡眠醒来再补一次
     printf("uart0 init\n");
 #endif
-    bsp_uart1_init(); // 485（UART1/P13 复用；P12 到发送时才路由，避免倒灌）
+    bsp_uart1_init(); // 485（UART1/P13 复用；P12 保持 GPIO 输出低，开机 P03=1 后再路由）
     bsp_adc_init();   // P00 电池采样：内部用 SDK delay_ms，不依赖 tick/中断
 
     receiver_init(&probe_receiver, probe_frame);

@@ -34,10 +34,10 @@ void TMR0_IRQHandler(void) interrupt TMR0_IRQn
 /**
  * @brief  启动 1 ms 节拍
  * @note   只开 TMR0 的模块中断，总中断 IE_EA 由 main 统一打开
- * @note   **必须显式打开 TMR0 的模块时钟**：复位后它默认是开的，所以以前不写也能跑；
- *         但 `bsp_sleep_enter()` 睡前会把 `CLK_CON3` 清零（TMR0/TMR1/UART0/UART1/TMR2/I2C/SPI/CRC），
- *         醒来若没人重开，TMR0 就不计数 -> `bsp_tick_delay_ms()` 永远等不到 -> 唤醒后整个流程卡死，
- *         只能等看门狗复位（现场表现："关机后按不醒、没声音、电流还是几~几十 µA"）
+ * @note   **必须显式打开 TMR0 的模块时钟**（不依赖复位默认值）。睡前 `sleep_peripheral_off()`
+ *         只停 TMR0 计数、不清 `CLK_CON3`；唤醒后本函数会重装周期、清 pending 并开中断。
+ *         历史上曾因"关掉模块时钟后没人重开 TMR0"导致 `bsp_tick_delay_ms()` 死等、
+ *         唤醒后整个流程卡死（只能等看门狗复位），所以这里显式开一次最稳
  */
 void bsp_tick_init(void)
 {

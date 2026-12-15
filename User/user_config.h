@@ -12,11 +12,12 @@
  * 注意：USER_DEBUG_LOG_ENABLE=1 时 P27 归调试串口，**绿灯功能被屏蔽**（bsp_pin 里处理）；
  *       485 通信走 UART1（P12/P13/P11），两个口互不干扰
  *
- * 打印一律写 LOG(...)，**并且整条语句用 #if USER_DEBUG_LOG_ENABLE 包起来**：
- *   1 → LOG(...) 就是 printf(...)
+ * 打印调用点**整条语句都用 #if USER_DEBUG_LOG_ENABLE 包起来**，里面既可写 LOG(...)（= printf），
+ * 也可直接写 printf(...)（两者等价，现存少量直接 printf 在 R1~R4/LONG/[DSP]/[Sleep] 等标记处）：
+ *   1 → 参与编译，正常打印
  *   0 → 整段不参与编译：格式字符串、参数里的取数函数调用都不占代码空间
  * 为什么不用 "#define LOG(...) printf(__VA_ARGS__)"：Keil C51 不支持可变参数宏，
- * 空宏也做不到"吃掉任意个参数"，所以只能靠调用点的 #if（漏包会编译报错，见下面） */
+ * 空宏也做不到"吃掉任意个参数"，所以只能靠调用点的 #if（漏包会直接编译报错） */
 #define USER_DEBUG_LOG_ENABLE      0
 
 #if USER_DEBUG_LOG_ENABLE
@@ -66,7 +67,7 @@
 #define PROBE_RESP_TIMEOUT_MS      100u    // 单次应答超时
 #define PROBE_RETRY_MAX            2u      // 单次请求重试次数
 #define PROBE_POLL_PERIOD_MS       1000u   // 正常轮询周期（显示 1 s 内更新）
-#define PROBE_OFFLINE_FAIL_COUNT   3u      // 连续失败几次判离线（显示 nC）
+#define PROBE_OFFLINE_FAIL_COUNT   3u      // 连续失败几次判离线（显示 NC）
 
 // 电池检测（9V 经 1M/220K 分压到 P00）
 #define BATTERY_ADC_MAX            4095u
@@ -75,7 +76,7 @@
 #define BATTERY_DIVIDER_R_BOTTOM_K 220u    // 分压下臂 220 K
 /* 分压比 1220/220 ≈ 5.55：9 V 电池 -> P00 约 1.62 V（< 2.4 V 基准，余量够）
  * 好处是常通电流从 9 V/120K ≈ 75 µA 降到 9 V/1.22M ≈ 7 µA；
- * 代价是源阻抗约 180 kΩ，采样时间要够：ADC 3 MHz × 32 拍 ≈ 10.7 µs，
+ * 代价是源阻抗约 180 kΩ，采样时间要够：ADC 3 MHz × 256 拍 ≈ 85 µs，
  * 另外建议 P00 对地并 100 nF（硬件），否则高阻分压的读数会偏低 */
 #define BATTERY_LOW_MV             6000u   // 低于此值红灯亮
 #define BATTERY_RECOVER_MV         6300u   // 高于此值红灯灭（回差）
@@ -132,14 +133,12 @@
 #define DISPLAY_REFRESH_MS         200u
 #define DISPLAY_KEEPALIVE_MS       2000u   // 定期重发使能 + 整屏重写（抗干扰自恢复）
 #define DISPLAY_MARKER_MS          1000u   // 切页/切单位先显示 C/F/EC 1 s
-/* AIP650 位延时：一轮约 13 个时钟，12 → 半周期约 3.3 µs（≈150 kHz）；
- * 2026-12-11 排查"屏全黑"时临时放慢到 40（≈46 kHz）：如果芯片只是被快时钟/长线拖到收不了，
- * 慢下来能救；一帧约 0.44 ms，仍远小于 9600 一个字节的 1.04 ms，不影响串口 */
 /* 位延时：一轮约 13 个时钟。12 → 半周期 3.3 µs（≈150 kHz，**超过芯片手册建议的 100 kHz**）；
- * 20 → 半周期约 5.5 µs（≈91 kHz，合规）。慢一点更抗干扰，见 AiP650 应用笔记第 ④ 条 */
+ * 20 → 半周期约 5.5 µs（≈91 kHz，合规）。慢一点更抗干扰，见 AiP650 应用笔记第 ④ 条。
+ * 2026-12-11 排查"屏全黑"时曾临时放慢到 40（≈46 kHz），最终定型在 20 */
 #define DISPLAY_DELAY_LOOPS        20u
 /* 数码管自检：1 = 开机只跑显示图案（全亮/逐位/逐段/1234/25.3/全灭 循环），0 = 正常固件。
- * 判"屏不亮"时临时改 1：先看开机蜂鸣（1 声 = AIP650 有 ACK，3 声 = 没有），再看图案。 */
+ * 判"屏不亮"时临时改 1：看图案，并用 `[DSP]` 行的 ack/din/clk 辅助判断（不靠蜂鸣声数）。 */
 #define DISPLAY_SELFTEST           0u
 #define DISPLAY_SELFTEST_BRIGHTNESS 0u     // 自检固定 8 级最亮
 

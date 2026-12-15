@@ -2,7 +2,7 @@
 /******************************************************************************
  * 模块：bsp_uart1
  * 职责：485 初始化/收发（9600 8N1；P12=TX、P13=RX、P11=DE）
- * 时序：DE 拉高 -> 1 ms -> 逐字节发 -> 最后一个字节发完 -> 1 ms -> DE 拉低
+ * 时序：DE 拉高 -> 1 ms -> 逐字节发 -> 最后一个字节发完 -> 清接收缓冲 -> 1 ms -> DE 拉低
  * 注意：逐字节发送只有 bsp_uart1_send_byte() 一处实现
  *       调试打印是另一个口（UART0/P27），所以这里不需要"给打印让路"
  ******************************************************************************/
@@ -35,11 +35,14 @@ void UART1_IRQHandler(void) interrupt UART1_IRQn
 }
 
 /**
- * @brief  每次发送前确认 P12 的 UART1_TX 输出（模式 0x1 + FOUT=uart1_tx）
- * @note   实测：复用只设一次时会被后续的 P1_MD0/端口写入覆盖，导致引脚只剩 GPIO 驱动、
- *         分析仪看不到 UART 波形；每次发送前重新确认一次最稳
+ * @brief  把 P12 交给 UART1_TX（模式 0x1 + FOUT=uart1_tx）
+ * @note   **只能在 P03=1（3.3V_SW 已上电）之后调用**：bsp_uart1_init() 在 P03=0 时也会执行
+ *         （上电 system_bring_up 与唤醒 power_wake_restore），那时把 P12 交给 uart1_tx
+ *         （空闲高）会经 SP3485 的 DI 倒灌进断电的 3.3V_SW（见坑 34）。
+ *         所以由 app_power_on_enter() 在 P03 上电并等稳定后调用一次；发送函数里不再每次重设
+ *         （调试打印已搬到 P27，P12 不再被其它功能占用；运行期间没有别处会改 P12 的复用）
  */
-static void bsp_uart1_tx_route(void)
+void bsp_uart1_tx_enable(void)
 {
     P1_MD0 &= (uint8)~GPIO_P12_MODE_SEL(0x3);
     P1_MD0 |= GPIO_P12_MODE_SEL(0x1);
@@ -64,7 +67,7 @@ static void bsp_uart1_wait_idle(void)
  * @brief  UART1 初始化（P13=RX，485 方向脚 P11）
  * @note   **这里不路由 P12**：上电初始化时 P03 还是 0（3.3V_SW 没电），若此时把 P12 交给
  *         uart1_tx（空闲为高），会经 SP3485 的 DI 倒灌进断电的 3.3V_SW。
- *         P12 的复用由 bsp_uart1_send() 在每次发送前自己 tx_route()
+ *         P12 的复用由 app_power_on_enter() 在 P03 上电后调 bsp_uart1_tx_enable() 完成
  */
 void bsp_uart1_init(void)
 {
@@ -89,11 +92,13 @@ void bsp_uart1_init(void)
     bsp_uart1_flush_rx(); // 清掉复位前残留/上电噪声
     bsp_pin_485_direction(BSP_485_DIR_RX);
 
-    /* P12 = UART1_TX 的复用**在 init 里固定一次**（2026-12-15）：
-     * 调试打印已经搬到 P27，P12 不再和打印共用；而 `bsp_uart1_init()` 永远在
-     * `bsp_pin_init()` / `sleep_io_config()` 之后调用（那两处会把 P12 交回 GPIO 输出低），
-     * 所以这里设一次就够，不再需要在每次发送前重设 */
-    bsp_uart1_tx_route();
+    /* P12 在这里**保持 GPIO 输出低、不路由**：本函数在 P03=0（3.3V_SW 断电）时也会被调用，
+     * 此时交给 uart1_tx（空闲高）会经 SP3485 的 DI 倒灌进断电的 3.3V_SW。
+     * 路由由 app_power_on_enter() 在 P03 上电稳定后调 bsp_uart1_tx_enable() 完成 */
+    PIN_485_TX = 0;
+    FOUT_S12 = GPIO_FOUT_AF_FUNC;
+    P1_MD0 &= (uint8)~GPIO_P12_MODE_SEL(0x3);
+    P1_MD0 |= GPIO_P12_MODE_SEL(0x1);
 
     __EnableIRQ(UART1_IRQn);
 
@@ -142,8 +147,8 @@ uint8 bsp_uart1_get_byte(uint8 *value)
 
 /**
  * @brief  丢弃接收缓冲里的所有字节
- * @note   485 收发器会把自己发的字节回显到 RX，发送前后各清一次，
- *         免得这些字节混进探头的应答帧
+ * @note   485 收发器会把自己发的字节回显到 RX：init 时清一次上电噪声，
+ *         每次发送完（末字节发完、DE 还没放开时）清一次回显，免得混进探头的应答帧
  */
 void bsp_uart1_flush_rx(void)
 {

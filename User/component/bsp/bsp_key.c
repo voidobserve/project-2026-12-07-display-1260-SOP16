@@ -276,15 +276,15 @@ void bsp_key_arm(uint8 armed)
 }
 
 /**
- * @brief  当前是否有键按下（原始电平，不消抖）
- * @return 1=有键按下（未消抖）
+ * @brief  电源键 K1（P02）当前是否按下（原始电平，不消抖）
+ * @return 1=K1 按下
+ * @note   **只看 K1**：K1 是开关机键，也是 SLEEP 唯一唤醒源；"等松手再睡"只认 K1，
+ *         否则 K2 卡住/受潮会永远挡住关机，变成断着电满速跑、电池耗干。
+ *         K2（P30）只在开机态切单位，不参与开关机/睡眠判定
  */
-uint8 bsp_key_raw_pressed(void)
+uint8 bsp_key_power_raw_pressed(void)
 {
-    if ((bsp_pin_key_power_raw() != 0u) || (bsp_pin_key_unit_raw() != 0u)) {
-        return 1u;
-    }
-    return 0u;
+    return (bsp_pin_key_power_raw() != 0u) ? 1u : 0u;
 }
 
 /**
@@ -299,7 +299,7 @@ uint8 bsp_key_scan(void)
     uint8 key_value;
     uint8 key_event;
 
-    if ((key_armed == 0u) && (bsp_key_raw_pressed() == 0u)) {
+    if ((key_armed == 0u) && (bsp_key_power_raw_pressed() == 0u)) {
         key_armed = 1u;   // 上电时键按着、但已松开：立即恢复认键
     }
 

@@ -23,6 +23,10 @@ void bsp_uart0_init(void)
 
     divider = (uint16)((SYSCLK - DEBUG_UART_BAUD_RATE) / DEBUG_UART_BAUD_RATE);
 
+    /* 模块时钟**第一个**打开：先有钟再写 BAUD/CON0，否则唤醒后（deinit 关过钟）
+     * 这几个写会被丢掉，UART0 起不来，唤醒路径的打印全丢（与坑 53 同一个坑） */
+    CLK_CON3 |= CLK_UART0_EN(0x1);
+
     // P27：输出 + 复用为 UART0_TX（模式位在 P2_MD1 的 bit7:6；P2_MD0 的 bit7:6 是 P23）
     P2_MD1 &= (uint8)~GPIO_P27_MODE_SEL(0x3);
     P2_MD1 |= GPIO_P27_MODE_SEL(0x1);
@@ -31,7 +35,6 @@ void bsp_uart0_init(void)
     UART0_BAUD1 = (uint8)((divider >> 8) & 0xFFu);
     UART0_BAUD0 = (uint8)(divider & 0xFFu);
     UART0_CON0 = UART_STOP_BIT(0x0) | UART_EN(0x1); // 只发，不开接收中断
-    CLK_CON3 |= CLK_UART0_EN(0x1);                  // 模块时钟（deinit 里会关掉，醒来必须重开）
 }
 
 #if POWER_LOW_POWER_EN

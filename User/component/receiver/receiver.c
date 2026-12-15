@@ -50,6 +50,14 @@ void receiver_poll(receiver_t *rx)
             break;
         }
 
+        /* 溢出：丢掉已攒的半帧，从这一字节重新起帧（下面的帧头检查会重新判它） */
+        if (rx->length >= RECEIVER_FRAME_MAX) {
+            rx->length = 0u;
+            if (rx->overflow < 0xFFu) {
+                rx->overflow++;
+            }
+        }
+
         /* 帧首必须是本机轮询的从站地址：不是就丢掉重来。
          * 485 半双工 + 收发器回显，发完最后一字节时可能还有 1 个字节挂在接收通路上，
          * 没清干净就会粘在真应答前面；靠"首字节校验"对齐帧头，比卡时序可靠 */
@@ -57,12 +65,6 @@ void receiver_poll(receiver_t *rx)
             continue;
         }
 
-        if (rx->length >= RECEIVER_FRAME_MAX) {
-            rx->length = 0u;
-            if (rx->overflow < 0xFFu) {
-                rx->overflow++;
-            }
-        }
         rx->buffer[rx->length] = received_byte;
         rx->length++;
         rx->last_byte_tick = bsp_tick_ms();

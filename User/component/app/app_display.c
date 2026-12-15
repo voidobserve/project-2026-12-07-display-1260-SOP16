@@ -221,7 +221,7 @@ static void display_compose_current(void)
     }
 
     if (app_master_is_offline() != 0u) {
-        // 通讯断开：显示 nC
+        // 通讯断开：显示 NC
         display_segments[DISPLAY_DIGITS - 2u] = DISPLAY_CHAR_N;
         display_segments[DISPLAY_DIGITS - 1u] = DISPLAY_CHAR_C;
         return;

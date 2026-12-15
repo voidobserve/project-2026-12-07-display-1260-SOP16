@@ -59,7 +59,7 @@ uint16 bsp_adc_read_raw(void)
 
     ADC_CFG0 |= (uint8)ADC_CHAN0_TRG(0x1);
 
-    /* 有上限地等转换完成：正常约 15 µs（3 MHz、32 个采样时钟）。
+    /* 有上限地等转换完成：正常约 85 µs（3 MHz、256 个采样时钟）。
      * 加超时是为了"ADC 时钟没开/被占住"时不把主循环和看门狗一起卡死——
      * 超时返回 0（电池分压下物理不可能出现 0），由上层当成"这次无效"跳过 */
     for (guard = 0u; guard < ADC_DONE_WAIT_LOOPS; guard++) {

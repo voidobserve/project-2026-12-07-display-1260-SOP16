@@ -42,6 +42,9 @@ static void power_wake_restore(void)
 #endif
     system_init();   // 时钟与校准值重装（与冷启动 system_bring_up() 里那一步一致）
 #if USER_DEBUG_LOG_ENABLE
+    /* system_init() 会把 FOUT 0x18~0x32 整段清零（含 FOUT_S27），P27 的调试输出路由被清掉；
+     * 重开一次调试口，后面的 R2~R4/LONG 才打得出（UART0 模块时钟在 init 里先开） */
+    bsp_uart0_init();
     printf("R2\r\n");
 #endif
     bsp_pin_disable_isp(); // 关 P31/P17 的烧写调试映射（system_init() 之后重做一次，别指望它自动保留）
@@ -51,7 +54,7 @@ static void power_wake_restore(void)
     bsp_buzzer_init();
     /* 调试口 UART0 故意不在这里开：P27 与绿灯共用，关机态要保持绿灯灭。
      * 真正开机时 app_power_on_enter() 里会重新打开 */
-    bsp_uart1_init(); // 485（UART1/P13 复用 + RX 中断；P12 由发送时再路由）
+    bsp_uart1_init(); // 485（UART1/P13 复用 + RX 中断；P12 保持 GPIO 低，开机后再路由）
     bsp_adc_init();   // P00 模拟口 + 内部 2.4 V 参考（内部用 delay_ms，不依赖 tick）
 #if USER_DEBUG_LOG_ENABLE
     printf("R3\r\n");
@@ -85,7 +88,7 @@ static uint8 power_wait_key_release(uint16 timeout_ms)
 {
     uint32 start = bsp_tick_ms();
 
-    while (bsp_key_raw_pressed() != 0u) {
+    while (bsp_key_power_raw_pressed() != 0u) {
         SYS_WDT_FEED();
         if ((bsp_key_scan() & BSP_KEY_EVENT_POWER_LONG) != 0u) {
             return 2u; // 等松手期间已经攒够 2 s：直接开机
@@ -129,7 +132,7 @@ static uint8 power_wait_long_press(void)
         }
 
         now = bsp_tick_ms();
-        if (bsp_key_raw_pressed() != 0u) {
+        if (bsp_key_power_raw_pressed() != 0u) {
             released = 0u;
         } else if (released == 0u) {
             released = 1u;
@@ -190,7 +193,7 @@ void app_power_init(void)
     bsp_pin_led_set(BSP_LED_GREEN, BSP_LED_OFF);
     bsp_pin_led_set(BSP_LED_RED, BSP_LED_OFF);
 
-    if (bsp_key_raw_pressed() != 0u) {
+    if (bsp_key_power_raw_pressed() != 0u) {
         bsp_key_arm(0u); // 上电时键按着：先松手才认键
     }
 }
@@ -221,6 +224,7 @@ void app_power_on_enter(void)
      * 旧注释里"必须一上电就立刻拉高、否则闩锁"的说法已被实测否掉（见坑 39），
      * 真正的原因是没有发控制字（坑 40），别再为它调换顺序。 */
     bsp_tick_delay_ms(POWER_ON_SETTLE_MS); // 等 AIP650/485 上电稳定
+    bsp_uart1_tx_enable(); // 3.3V_SW 已上电：P12 现在才交给 uart1_tx（P03=0 时路由会倒灌）
     bsp_display_pin_init();
 
     bsp_pin_output_enable(); // 蜂鸣器脚切输出（显示两线上一步已配好）

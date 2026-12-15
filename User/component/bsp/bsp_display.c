@@ -69,7 +69,7 @@ static uint8 display_map_segments(uint8 seg_code)
 }
 
 /**
- * @brief  位延时：约 3 µs 半周期（≈150 kHz，留足 AIP650 时序余量）
+ * @brief  位延时：约 5.5 µs 半周期（`DISPLAY_DELAY_LOOPS=20`，≈91 kHz，AIP650 手册建议 ≤100 kHz）
  * @note   用 volatile 计数，防止优化器把空循环消掉
  */
 static void display_delay(void)
@@ -84,11 +84,15 @@ static void display_delay(void)
 /**
  * @brief  第 9 个时钟（ACK 槽）：放开 DIN，让芯片把它拉低表示应答
  * @note   必须放开（DIN 切输入）：这一拍是芯片在驱动 DIN，我们保持推挽会把帧丢掉
- *         （实测：保持推挽那版点不亮，放开这版正常）
+ *         （实测：保持推挽那版点不亮，放开这版正常）。
+ *         切输入的同时临时打开 P15 内部上拉（30 kΩ）：否则引脚悬空、读到的"高"只是
+ *         残留电荷，`ack` 不可信；读值在切回输出时把上拉关掉（上电前/睡眠期间保持无上拉，
+ *         避免给未上电的 AIP650 反灌）
  */
 static void display_ack_slot(void)
 {
-    // 数据脚切输入（高阻）：这一拍是芯片在驱动 DIN，我们保持推挽会把帧丢掉
+    // 数据脚切输入（高阻）+ 临时上拉：这一拍是芯片在驱动 DIN，我们保持推挽会把帧丢掉
+    P1_PU |= GPIO_P15_PULL_UP(0x1);
     P1_MD1 &= (uint8)~GPIO_P15_MODE_SEL(0x3);
 
     /* 第 9 拍：CLK 先确保为低，再拉高——保证这一拍一定有一个上升沿
@@ -106,6 +110,7 @@ static void display_ack_slot(void)
 
     PIN_DISPLAY_CLK = 0;
     P1_MD1 |= GPIO_P15_MODE_SEL(0x1); // 切回输出（锁存器里还是第 8 位，stop 会重新写）
+    P1_PU &= (uint8)~GPIO_P15_PULL_UP(0x1); // 关掉 ACK 槽临时上拉
 }
 
 /**
@@ -177,8 +182,9 @@ static void display_write_byte(uint8 value)
  * @brief  一帧：起始 + 命令字节 + 数据字节 + 停止
  * @param  command 命令字节（0x48 控制 / 0x68~0x6E 四位）
  * @param  value   数据字节（段码或亮度）
- * @note   整帧关中断：一帧约 0.4 ms，被 485/UART/TMR0 中断拉长的话芯片会丢帧；
- *         9600 一个字节 1.04 ms，关 0.4 ms 不会丢串口数据
+ * @note   整帧关中断：一帧（命令+数据）约 0.1~0.25 ms（4 帧整屏约 0.4~0.9 ms），
+ *         被 485/UART/TMR0 中断拉长的话芯片会丢帧；9600 一个字节 1.04 ms，
+ *         单帧关中断远小于一个字节，不会丢串口数据
  */
 static void display_write_frame(uint8 command, uint8 value)
 {
@@ -286,7 +292,7 @@ void bsp_display_ack_clear(void)
 #if USER_DEBUG_LOG_ENABLE
 /**
  * @brief  诊断：打印显示口电平、引脚模式、累计帧数与 ACK
- * @param  tag 调用点标记（0=开机初始化后，1=自检第一屏前，2=自检第一屏后，3=每轮开始）
+ * @param  tag 调用点标记（当前只用 0=开机初始化后，3=自检每轮开始）
  * @note   判"屏不亮"用：
  *         - `frames` 不涨 → `bsp_display_show()`/`_init()` 根本没跑（流程没到，或卡在别处）；
  *         - `md1` 的低 6 位不是 0x15 → P14/P15/P16 没切成输出（bit0/2/4 各为 1 才对）；

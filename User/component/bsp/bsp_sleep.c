@@ -51,7 +51,7 @@ static void sleep_in(void)
 
     /* ★ 不要带 LP_GLIRC_EN！
      * 官方 SLEEP 例程的 LP_CON 里有 `LP_GLIRC_EN(1)`（"关闭 RC64K 低速时钟"），
-     * 但已量产达标的那份 1260 工程（晶宝腾地摊灯）里**没有这一位**：
+     * 但已量产达标的同类 1260 工程（低功耗参考工程）里**没有这一位**：
      *   `LP_CON = (LP_IDLE_EN(1) | LP_SLEEP_GO_EN(1) | LP_SLEEP_EN(1));`
      * 睡眠里把 RC64K 关掉后，唤醒瞬间系统时钟还挂在 RC64K 上（sleep_in 里 CLK_CON0 选的就是它），
      * CPU 可能根本拿不到时钟去执行 sleep_out() → 表现为"睡了再也醒不过来、一行都打不出来" */
@@ -145,7 +145,9 @@ static void sleep_wake_config(void)
     FIN_S10 = GPIO_FIN_SEL_P02;
     bsp_tick_delay_ms(1u);
 
-    LP_CON &= (uint8)~LP_ISD_DIS_LP_EN(0x1); // 允许 ISD 模式下进低功耗
+    /* 这里**不要读写 LP_CON**：`LP_ISD_DIS_LP_EN`(bit3) 由 sleep_in() 末尾对 LP_CON 的
+     * 整字节赋值保证为 0（= ISD 模式下允许低功耗），不需要再 RMW；
+     * 唤醒后写 LP_CON 等于重新下睡眠命令（见坑 47），删掉更稳 */
     LP_WKPND = LP_WKUP_0_PCLR(0x1);
     LP_WKCON = (uint8)(LP_WKUP_0_EDG(0x1) | // 低电平触发
                        LP_WKUP_0_EN(0x1));
@@ -173,7 +175,7 @@ static void sleep_wdt_enable(void)
 
 /**
  * @brief  睡前关外设：**只停计数、只关模拟**，一律不动模块时钟树
- * @note   做法对照已量产达标的那份 1260 工程（晶宝腾地摊灯）里的 `low_power_in()`：
+ * @note   做法对照已量产达标的同类 1260 工程（低功耗参考工程）里的 `low_power_in()`：
  *         TMR0 停计数、ADC 关 CMP/BIAS/EN、UART 关 EN，而 CLK_CON2/3/4 一处都不碰。
  *         之前为了省电去清 CLK_CON3，唤醒后必须逐个重开，漏一个就卡死（TMR0 时钟没重开
  *         -> `bsp_tick_delay_ms()` 死等 -> 电流反而变大）。省那点电不值得这个风险。
@@ -193,7 +195,7 @@ static void sleep_peripheral_off(void)
  * @brief  唤醒后收尾：关唤醒通道，并记录本轮是否真睡过
  * @note   **不要在这里写 `LP_CON`**：它是"下睡眠指令"的寄存器，唤醒后再写一次
  *         （哪怕是清位）硬件会立刻又进 SLEEP，表现为日志停在 `[W][C0]` 后不动。
- *         官方例程与量产达标的晶宝腾 1260 工程唤醒后都不碰 `LP_CON`
+ *         官方例程与量产达标的同类 1260 工程唤醒后都不碰 `LP_CON`
  */
 static void sleep_after_wake(void)
 {
@@ -201,7 +203,7 @@ static void sleep_after_wake(void)
      * `LP_CON` 是"下睡眠指令"的寄存器：对它做 `&= ...` 这种读-改-写，等于在唤醒后又
      * 重新下发了一遍睡眠命令，硬件立刻再次进 SLEEP —— 现场表现就是日志停在
      * `[W][C0]` 之后再也不动（芯片又睡回去了）。
-     * 官方 SLEEP 例程和量产达标的晶宝腾 1260 工程，唤醒后都**不碰 LP_CON**，只清唤醒通道。 */
+     * 官方 SLEEP 例程和量产达标的同类 1260 工程，唤醒后都**不碰 LP_CON**，只清唤醒通道。 */
     LP_WKCON = 0x00u; // 关唤醒通道（下次睡前再开）
 }
 
@@ -213,7 +215,7 @@ void bsp_sleep_enter(void)
     SYS_WDT_FEED();
 
 #if USER_DEBUG_LOG_ENABLE
-    /* 台架诊断：每次进 SLEEP 前打一行。日志里能看到 [S] 但按键后没有任何后续
+    /* 台架诊断：每次进 SLEEP 前打一行。日志里能看到 [Sleep] 但按键后没有任何后续
      * -> 说明芯片根本没被唤醒（查唤醒源），而不是唤醒后卡住 */
     printf("[Sleep]\r\n");
 #endif
