@@ -34,6 +34,10 @@ static void sleep_in(void)
     SYS_CON7 = (SYS_EXT_SLP_CNT(0x3) | // 退出低功耗各处延迟 = 4 个系统周期
                 SYS_MTPUP_CNT(0x3) | SYS_OPM_LDO_CNT(0x3) | SYS_CLSM_LDO_CNT(0x3));
     SYS_CON8 |= SYS_LPSLP_DIS_ANA(0x1); // 一键关模拟模块（TK/AMP/CMP/ADC）
+    /* 明确关掉"快速复位唤醒"：睡眠唤醒要的是"接着跑后续程序"（LP_SLEEP_GO_EN），
+     * 不是复位重启。该位的复位默认值手册没写，显式清一次最稳
+     * （2026-12-14 排查"长按唤醒后打印出来的却是开机横幅 uart0 init"时加的） */
+    SYS_CON8 &= (uint8)~SYS_FAST_RST_EN(0x1);
 
     CLK_XOSC &= (uint8) ~(CLK_XOSC_LOW_EN(0x1) | CLK_XOSC_HIGH_EN(0x1));
     LVD_CON0 &= (uint8) ~(LVD_VCC_DETE_EN(0x1) | LVD_VDD_DETE_EN(0x1));
@@ -229,6 +233,10 @@ void bsp_sleep_enter(void)
 
     sleep_wdt_disable(); // 睡眠期间不能让看门狗把系统复位
 
+    /* 清 sleep 标志用**赋值**而不是 |=：SYS_PND 的 bit0/bit2 是"写 1 触发系统软复位"，
+     * 读-改-写会把上次残留的复位标志又写回去，等于临睡前给自己一发软复位 */
+    SYS_PND = (uint8)SYS_LP_STA_CLR(0x1);
+
     // 切 64 kHz 期间不要让 TMR0/UART 中断插进来
     /* 注意：函数返回时 IE_EA 仍是 0，由调用方 power_wake_restore() 里的 IE_EA=1 恢复
      * （官方例程与量产工程同构；将来若新增调用点，必须自己把中断开回来） */
@@ -237,8 +245,21 @@ void bsp_sleep_enter(void)
     sleep_in();
     sleep_out();
 
+#if USER_DEBUG_LOG_ENABLE
+    /* 临时诊断（USER_DEBUG_LOG_ENABLE=1 才有）：唤醒后立刻把调试口开回来打标记。
+     * 看到 "[W]"      = 芯片确实是从 SLEEP 出来的（不是复位）；
+     * 没看到 [W] 但随后出现 "uart0 init" = 唤醒变成了复位重启；
+     * 有 [W] 但后面出现 "uart0 init"       = 醒后流程崩了、被看门狗复位 */
+    bsp_uart0_init();
+    LOG("[W]\r\n");
+#endif
+
     sleep_after_wake();
     sleep_wdt_enable(); // 把狗开回来
+
+#if USER_DEBUG_LOG_ENABLE
+    LOG("[E]\r\n");
+#endif
 }
 
 #endif // POWER_LOW_POWER_EN

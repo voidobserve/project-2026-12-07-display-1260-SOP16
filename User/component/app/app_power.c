@@ -37,7 +37,13 @@ static void power_update_leds(void);
  */
 static void power_wake_restore(void)
 {
+#if USER_DEBUG_LOG_ENABLE
+    printf("R1\r\n");
+#endif
     system_init();   // 时钟与校准值重装（与冷启动 system_bring_up() 里那一步一致）
+#if USER_DEBUG_LOG_ENABLE
+    printf("R2\r\n");
+#endif
     bsp_pin_disable_isp(); // 关 P31/P17 的烧写调试映射（system_init() 之后重做一次，别指望它自动保留）
     bsp_pin_init(); // 安全态：P03=0、P11/P12 低、P02/P30 上拉、显示脚回高阻
     bsp_tick_init();
@@ -47,6 +53,9 @@ static void power_wake_restore(void)
      * 真正开机时 app_power_on_enter() 里会重新打开 */
     bsp_uart1_init(); // 485（UART1/P13 复用 + RX 中断；P12 由发送时再路由）
     bsp_adc_init();   // P00 模拟口 + 内部 2.4 V 参考（内部用 delay_ms，不依赖 tick）
+#if USER_DEBUG_LOG_ENABLE
+    printf("R3\r\n");
+#endif
     /* 唤醒后直接认键，**不等松手**：电源开关靠"真的触发长按事件"，不靠别的门。
      * "关机后手指没松会自己开机"那个问题已经在睡前的 `power_wait_key_release()` 里解决——
      * 只要按着就绝不睡下去，所以走到这里的唤醒一定是从"松手后的正常睡眠"醒来的 */
@@ -59,6 +68,9 @@ static void power_wake_restore(void)
      * （bsp_tick_delay_ms 自带自愈+兜底，节拍异常也不会卡死在这里） */
     bsp_tick_delay_ms(5u);
     (void)bsp_key_scan();
+#if USER_DEBUG_LOG_ENABLE
+    printf("R4\r\n");
+#endif
 }
 #endif
 
@@ -110,6 +122,9 @@ static uint8 power_wait_long_press(void)
         SYS_WDT_FEED();
         events = bsp_key_scan();
         if ((events & BSP_KEY_EVENT_POWER_LONG) != 0u) {
+#if USER_DEBUG_LOG_ENABLE
+            printf("LONG\r\n");
+#endif
             return 1u;
         }
 

@@ -50,6 +50,13 @@ void receiver_poll(receiver_t *rx)
             break;
         }
 
+        /* 帧首必须是本机轮询的从站地址：不是就丢掉重来。
+         * 485 半双工 + 收发器回显，发完最后一字节时可能还有 1 个字节挂在接收通路上，
+         * 没清干净就会粘在真应答前面；靠"首字节校验"对齐帧头，比卡时序可靠 */
+        if ((rx->length == 0u) && (received_byte != PROBE_MODBUS_ADDR)) {
+            continue;
+        }
+
         if (rx->length >= RECEIVER_FRAME_MAX) {
             rx->length = 0u;
             if (rx->overflow < 0xFFu) {
@@ -79,6 +86,10 @@ void receiver_poll(receiver_t *rx)
         }
     }
 
+#if USER_DEBUG_LOG_ENABLE
+    /* 台架诊断：收到了字节但 CRC 不过（波特率/回显/丢字节），与"一个字节都没收到"要分开看 */
+    LOG("[R]bad len=%u\r\n", (uint16)rx->length);
+#endif
     rx->length = 0u;        // 坏帧丢弃
 }
 

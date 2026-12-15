@@ -65,13 +65,26 @@ static void board_service_once(void)
 {
     uint8 frame_length;
     uint8 key_events;
+#if USER_DEBUG_LOG_ENABLE
+    uint8 dump_index;
+#endif
 
     receiver_poll(&probe_receiver);
     if (receiver_take_frame(&probe_receiver, probe_frame, &frame_length) != 0u) {
+#if USER_DEBUG_LOG_ENABLE
+        /* 台架诊断：把收到的原始帧按字节打出来（判"帧头/字节序/长度"对不对，
+         * 光看解析后的数值会被错误解析蒙住） */
+        LOG("[RAW]len=%u:", (uint16)frame_length);
+        for (dump_index = 0u; dump_index < frame_length; dump_index++) {
+            LOG(" %02X", (uint16)probe_frame[dump_index]);
+        }
+        LOG("\r\n");
+#endif
         app_master_handle_frame(probe_frame, frame_length);
 #if USER_DEBUG_LOG_ENABLE
-        LOG("[FRM] v=%u t=%d c=%u lv=%u\r\n", (uint8)app_master_is_valid(), (int)app_master_temperature_x10(),
-            (unsigned)app_master_conductivity_x10(), (uint8)app_master_level());
+        LOG("[FRM] v=%u t=%u c=%u lv=%u\r\n", (uint16)app_master_is_valid(),
+            (uint16)app_master_temperature_x10(), (uint16)app_master_conductivity_x10(),
+            (uint16)app_master_level());
 #endif
     }
 
@@ -136,6 +149,7 @@ void main(void)
     debug_uart_tx_test_loop(); // 自检模式：只跑调试串口发送
 #endif
 
+
 #if DEBUG_DISPLAY_PIN_TEST
     debug_display_pin_test_loop(); // 通断自测：只翻 P14/P15 电平
 #endif
@@ -166,7 +180,7 @@ void main(void)
         bsp_buzzer_chirp(1u); // 开机短鸣一声
 
 #if USER_DEBUG_LOG_ENABLE
-        LOG("\r\n[BOOT] disp fw %d.%d\r\n", (int)FIRMWARE_VERSION_MAJOR, (int)FIRMWARE_VERSION_MINOR);
+        LOG("\r\n[BOOT] disp fw %u.%u\r\n", (uint16)FIRMWARE_VERSION_MAJOR, (uint16)FIRMWARE_VERSION_MINOR);
 #endif
 
         while (app_power_is_on() != 0u) {

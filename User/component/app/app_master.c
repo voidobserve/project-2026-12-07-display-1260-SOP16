@@ -49,6 +49,9 @@ static void master_send_poll(uint32 now)
                                    PROBE_POLL_REG_COUNT);
     master_deadline = now + PROBE_RESP_TIMEOUT_MS;
     master_state = MASTER_STATE_RESP_WAIT;
+#if USER_DEBUG_LOG_ENABLE
+    LOG("[M]poll\r\n");
+#endif
 }
 
 /**
@@ -75,6 +78,9 @@ static void master_handle_timeout(uint32 now)
     }
 
     master_error_count++;
+#if USER_DEBUG_LOG_ENABLE
+    LOG("[M]timeout %u\r\n", (uint16)master_error_count);
+#endif
     if (master_error_count >= PROBE_OFFLINE_FAIL_COUNT) {
         master_valid = 0u;
         master_error_count = PROBE_OFFLINE_FAIL_COUNT;

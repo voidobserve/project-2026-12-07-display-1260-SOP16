@@ -263,9 +263,9 @@ static void display_refresh(uint8 force)
 
     bsp_display_show(display_segments);
 #if USER_DEBUG_LOG_ENABLE
-    LOG("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n", (uint8)display_page, (uint8)display_unit_fahrenheit,
-        (unsigned)display_segments[0], (unsigned)display_segments[1], (unsigned)display_segments[2],
-        (unsigned)display_segments[3]);
+    LOG("[SEG] page=%u f=%u %02X %02X %02X %02X\r\n", (uint16)display_page, (uint16)display_unit_fahrenheit,
+        (uint16)display_segments[0], (uint16)display_segments[1], (uint16)display_segments[2],
+        (uint16)display_segments[3]);
 #endif
     for (index = 0u; index < DISPLAY_DIGITS; index++) {
         display_written[index] = display_segments[index];

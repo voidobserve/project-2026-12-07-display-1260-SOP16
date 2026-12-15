@@ -316,13 +316,13 @@ void bsp_display_report(uint8 tag)
     mode_value = (uint8)P1_MD1;
 
 #if DISPLAY_SELFTEST
-    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u ack=%u din=%u%u clk=%u%u\r\n", (unsigned)tag, (unsigned)power_level,
-           (unsigned)mode_value, (unsigned)display_frame_count, (unsigned)display_ack_seen, (unsigned)din_low,
-           (unsigned)din_high, (unsigned)clk_low, (unsigned)clk_high);
+    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u ack=%u din=%u%u clk=%u%u\r\n", (uint16)tag, (uint16)power_level,
+           (uint16)mode_value, (uint16)display_frame_count, (uint16)display_ack_seen, (uint16)din_low,
+           (uint16)din_high, (uint16)clk_low, (uint16)clk_high);
 #else
-    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u din=%u%u clk=%u%u\r\n", (unsigned)tag, (unsigned)power_level,
-           (unsigned)mode_value, (unsigned)display_frame_count, (unsigned)din_low, (unsigned)din_high,
-           (unsigned)clk_low, (unsigned)clk_high);
+    printf("[DSP] tag=%u p03=%u md1=%02X frames=%u din=%u%u clk=%u%u\r\n", (uint16)tag, (uint16)power_level,
+           (uint16)mode_value, (uint16)display_frame_count, (uint16)din_low, (uint16)din_high,
+           (uint16)clk_low, (uint16)clk_high);
 #endif
 }
 #endif

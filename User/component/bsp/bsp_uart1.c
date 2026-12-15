@@ -72,6 +72,10 @@ void bsp_uart1_init(void)
 
     divider = (uint16)((SYSCLK - UART_BAUD_RATE) / UART_BAUD_RATE);
 
+    /* 模块时钟**第一个**打开：后面写的 BAUD/CON0 都在这个模块里，
+     * 先有钟再配寄存器（顺序反了的话，某些情况下寄存器写会丢） */
+    CLK_CON3 |= CLK_UART1_EN(0x1);
+
     // P13：输入 + 复用为 UART1_RX（接 SP3485 RO）
     P1_MD0 &= (uint8)~GPIO_P13_MODE_SEL(0x3);
     P1_MD0 |= GPIO_P13_MODE_SEL(0x0);
@@ -80,13 +84,19 @@ void bsp_uart1_init(void)
     UART1_BAUD1 = (uint8)((divider >> 8) & 0xFFu);
     UART1_BAUD0 = (uint8)(divider & 0xFFu);
     UART1_CON0 = UART_STOP_BIT(0x0) | UART_RX_IRQ_EN(0x1) | UART_EN(0x1);
-    CLK_CON3 |= CLK_UART1_EN(0x1); // 模块时钟（bsp_uart1_deinit 里会关掉）
 
     bsp_ring_init(&uart1_rx_ring, uart1_rx_buffer, BSP_UART_RX_BUFFER_SIZE);
     bsp_uart1_flush_rx(); // 清掉复位前残留/上电噪声
     bsp_pin_485_direction(BSP_485_DIR_RX);
 
+    /* P12 = UART1_TX 的复用**在 init 里固定一次**（2026-12-15）：
+     * 调试打印已经搬到 P27，P12 不再和打印共用；而 `bsp_uart1_init()` 永远在
+     * `bsp_pin_init()` / `sleep_io_config()` 之后调用（那两处会把 P12 交回 GPIO 输出低），
+     * 所以这里设一次就够，不再需要在每次发送前重设 */
+    bsp_uart1_tx_route();
+
     __EnableIRQ(UART1_IRQn);
+
 }
 
 #if POWER_LOW_POWER_EN
@@ -97,6 +107,7 @@ void bsp_uart1_init(void)
  */
 void bsp_uart1_deinit(void)
 {
+
     __DisableIRQ(UART1_IRQn);
     UART1_CON0 = 0x00u;                    // 关 UART（UART_EN=0）
     CLK_CON3 &= (uint8)~CLK_UART1_EN(0x1); // 关 UART1 模块时钟
@@ -157,8 +168,8 @@ void bsp_uart1_send(const uint8 *payload, uint8 length)
 {
     uint8 index;
 
-    bsp_uart1_tx_route(); // 发送前确认 P12 还是 uart1_tx 输出
     bsp_pin_485_direction(BSP_485_DIR_TX);
+
     bsp_tick_delay_ms(1u);
 
     for (index = 0u; index < length; index++) {
@@ -166,7 +177,13 @@ void bsp_uart1_send(const uint8 *payload, uint8 length)
     }
 
     bsp_uart1_wait_idle(); // 最后一个字节发完再放 DE（1 ms 延时不足一个字节 1.04 ms）
+
+    /* 清 RX 放在"自己这一帧刚发完、探头还没开始答"的这一刻：
+     * 收发器把自己发的字节回显到 RX，这些字节此刻已经全部进缓冲；
+     * 若像以前那样放到 DE 放开之后（还要再等 1 ms），探头应答快的型号
+     * （t3.5 之前的首字节可能 1~2 ms 就到）就会被一起冲掉，表现是偶发/永久 NC */
+    bsp_uart1_flush_rx();
+
     bsp_tick_delay_ms(1u);
     bsp_pin_485_direction(BSP_485_DIR_RX);
-    bsp_uart1_flush_rx();
 }
